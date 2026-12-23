@@ -68,6 +68,15 @@ public final class DropGuard {
         g.fill(x + 2 * s, y + 4 * s, x + 3 * s, y + 5 * s, 0xFF400000);
     }
 
+    // sehr kleines Schloss fuer die Hotbar
+    private static void smallLock(GuiGraphics g, int x, int y) {
+        int red = 0xFFE02020;
+        g.fill(x, y, x + 3, y + 1, red);
+        g.fill(x, y + 1, x + 1, y + 2, red);
+        g.fill(x + 2, y + 1, x + 3, y + 2, red);
+        g.fill(x, y + 2, x + 3, y + 4, red);
+    }
+
     public static void drawHotbar(GuiGraphics g) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui || LOCKED.isEmpty()) return;
@@ -75,7 +84,7 @@ public final class DropGuard {
         int top = g.guiHeight() - 20;
         for (int i = 0; i < 9; i++) {
             if (isLocked(mc.player.getInventory().getItem(i))) {
-                drawLock(g, left + i * 20 + 14, top, 1);
+                smallLock(g, left + i * 20 + 14, top);
             }
         }
     }

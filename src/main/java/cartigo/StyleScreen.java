@@ -15,6 +15,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.PackRepository;
 
@@ -35,6 +37,11 @@ public class StyleScreen extends Screen {
         "gold_voll", "orange_weiss", "orange_voll", "schwarz_weiss", "schwarz_voll", "illuminati"};
     private static int crystal = 0;
     private static int scaleLevel = 1;
+    private static final String[] SKIES = {"aus", "christmas", "sternennacht", "sonnenuntergang", "galaxie", "polarlicht"};
+    private static final String[] SKY_NAMES = {"Aus", "Christmas", "Sterne", "Abendrot", "Galaxie", "Polarlicht"};
+    private static int skyChoice = 0;
+    private final int[][][] skyPreviews = new int[SKIES.length][][];
+    private float shownScale = 1.0F;
     private static boolean filterOn = false;
     private static int saturation = 130; // Prozent
     private static int contrast = 110;
@@ -99,10 +106,11 @@ public class StyleScreen extends Screen {
             tile(cx - 81, cy - 66, 79, 56, "Farben", -1, RGB[colors.get(0)], false, () -> open(2));
             tile(cx + 2, cy - 66, 79, 56, "Totem", -2, 0, false, () -> open(3));
             tile(cx + 85, cy - 66, 79, 56, "Crystals", 100 + Math.max(1, crystal), 0, false, () -> open(4));
-            tile(cx - 164, cy - 6, 108, 56, "Drop Guard", -4, 0, false,
+            tile(cx + 85, cy - 6, 79, 56, "Himmel", 200 + Math.max(1, skyChoice), 0, false, () -> open(7));
+            tile(cx - 164, cy - 6, 79, 56, "Drop Guard", -4, 0, false,
                 () -> minecraft.setScreen(new DropGuardScreen(this)));
-            tile(cx - 54, cy - 6, 108, 56, "Item Scale: " + scaleLevel, -1, 0, false, () -> open(5));
-            tile(cx + 56, cy - 6, 108, 56, "Bildfarben: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn, () -> open(6));
+            tile(cx - 81, cy - 6, 79, 56, "Scale: " + scaleLevel, -1, 0, false, () -> open(5));
+            tile(cx + 2, cy - 6, 79, 56, "Bild: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn, () -> open(6));
             tile(cx - 124, cy + 56, 120, 24, "Anwenden", -1, 0, false, this::apply);
             tile(cx + 4, cy + 56, 120, 24, "Ausschalten", -1, 0, false, this::disable);
             tile(cx - 50, cy + 84, 100, 20, "Fertig", -1, 0, false, this::onClose);
@@ -110,10 +118,19 @@ public class StyleScreen extends Screen {
             status = "1 = normal, 5 = ganz groß (nur Items am Boden)";
             for (int i = 1; i <= 5; i++) {
                 int n = i;
-                tile(cx - 154 + (i - 1) * 63, cy - 30, 56, 56, String.valueOf(i), -1, 0, i == scaleLevel,
+                tile(cx - 154 + (i - 1) * 63, cy - 66, 56, 34, String.valueOf(i), -1, 0, i == scaleLevel,
                     () -> { scaleLevel = n; saveQuietly(); open(5); });
             }
             tile(cx - 50, cy + 84, 100, 20, "Zurück", -1, 0, false, () -> open(0));
+        } else if (page == 7) {
+            status = "Danach Anwenden. Braucht eine Himmel-Mod.";
+            for (int i = 0; i < SKIES.length; i++) {
+                int n = i;
+                tile(cx - 154 + (i % 3) * 104, cy - 60 + (i / 3) * 64, 100, 60, SKY_NAMES[i],
+                    i == 0 ? -1 : 200 + i, 0, i == skyChoice, () -> { skyChoice = n; saveQuietly(); open(7); });
+            }
+            tile(cx - 104, cy + 82, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
+            tile(cx + 4, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
         } else if (page == 6) {
             status = "Danach auf Anwenden klicken";
             slider(cy - 66, "Sättigung", saturation, v -> saturation = v);
@@ -211,7 +228,9 @@ public class StyleScreen extends Screen {
         for (Tile t : tiles) {
             boolean hover = mouseX >= t.x && mouseX < t.x + t.w && mouseY >= t.y && mouseY < t.y + t.h;
             Theme.card(g, t.x, t.y, t.w, t.h, hover, t.selected);
-            if (t.styleIcon >= 100) {
+            if (t.styleIcon >= 200) {
+                paint(g, skyPreviews[t.styleIcon - 200], t.x + (t.w - 48) / 2, t.y + 6, 2);
+            } else if (t.styleIcon >= 100) {
                 paint(g, crystalPreviews[t.styleIcon - 100], t.x + (t.w - 32) / 2, t.y + 2, 2);
             } else if (t.styleIcon >= 0) {
                 int size = t.h >= 60 ? 2 : 1;
@@ -233,6 +252,20 @@ public class StyleScreen extends Screen {
             int textY = t.styleIcon != -1 || t.swatch != 0 ? t.y + t.h - 13 : t.y + (t.h - 8) / 2;
             g.drawCenteredString(font, t.label, t.x + t.w / 2, textY, 0xFFFFFFFF);
         }
+        if (page == 5) {
+            // Schwert liegt auf dem Boden, wippt und waechst weich zur gewaehlten Stufe
+            shownScale += (itemScale() - shownScale) * 0.12F;
+            int ground = cy + 68;
+            float bob = (float) Math.sin(System.currentTimeMillis() / 300.0) * 3.0F;
+            Theme.box(g, cx - 90, ground, 180, 6, 0xFF4E8F3A);
+            int shadow = (int) (7 * shownScale);
+            Theme.box(g, cx - shadow, ground - 3, shadow * 2, 4, 0x88000000);
+            g.pose().pushMatrix();
+            g.pose().translate(cx, ground - 6 + bob);
+            g.pose().scale(shownScale, shownScale);
+            g.renderItem(new ItemStack(Items.DIAMOND_SWORD), -8, -16);
+            g.pose().popMatrix();
+        }
         g.drawCenteredString(font, status, cx, top + 216, 0xFF55FF55);
     }
 
@@ -253,13 +286,13 @@ public class StyleScreen extends Screen {
             Files.writeString(root.resolve("pack.mcmeta"),
                 "{\"pack\":{\"description\":\"Cartigo Styles\",\"min_format\":75,\"max_format\":75}}",
                 StandardCharsets.UTF_8);
-            try (NativeImage pattern = read("/patterns/" + STYLES[style].toLowerCase(Locale.ROOT) + ".png")) {
+            try (NativeImage pattern = read(patternPath(style))) {
                 int w = pattern.getWidth();
                 int h = pattern.getHeight();
                 try (NativeImage out = new NativeImage(w, h, false)) {
                     for (int y = 0; y < h; y++) {
                         for (int x = 0; x < w; x++) {
-                            out.setPixel(x, y, colorAt(pattern, x, y));
+                            out.setPixel(x, y, colorAt(pattern, x, y, style));
                         }
                     }
                     // Ruestung UND Items
@@ -294,6 +327,18 @@ public class StyleScreen extends Screen {
                     a.writeToFile(entity);
                     b.writeToFile(crystalItem);
                 }
+            }
+            Path skyDir = root.resolve("assets/minecraft/optifine/sky/world0");
+            Files.deleteIfExists(skyDir.resolve("sky1.properties"));
+            Files.deleteIfExists(skyDir.resolve("sky1.png"));
+            if (skyChoice > 0) {
+                Files.createDirectories(skyDir);
+                try (InputStream in = StyleScreen.class.getResourceAsStream("/skies/" + SKIES[skyChoice] + ".png")) {
+                    if (in == null) throw new IOException("Himmel fehlt");
+                    Files.copy(in, skyDir.resolve("sky1.png"));
+                }
+                Files.writeString(skyDir.resolve("sky1.properties"),
+                    "source=./sky1.png\nblend=replace\nrotate=true\naxis=0.0 -0.2 0.0\n", StandardCharsets.UTF_8);
             }
             Path effects = root.resolve("assets/cartigo_styles/post_effect");
             Files.createDirectories(effects);
@@ -349,7 +394,12 @@ public class StyleScreen extends Screen {
     }
 
     // Muster (grau) einfaerben: Farben laufen wellig ineinander, helle Stellen werden weisslich
-    private static int colorAt(NativeImage pattern, int x, int y) {
+    private static String patternPath(int i) {
+        String name = STYLES[i].equals("TikTok") ? "nyki0r" : STYLES[i].toLowerCase(Locale.ROOT);
+        return "/patterns/" + name + ".png";
+    }
+
+    private static int colorAt(NativeImage pattern, int x, int y, int look) {
         double u = 2 * Math.PI * x / pattern.getWidth();
         double v = 2 * Math.PI * y / pattern.getHeight();
         double t = (Math.sin(u + v + 1.3 * Math.sin(2 * u - 2 * v)) + 1) / 2;
@@ -360,11 +410,17 @@ public class StyleScreen extends Screen {
         double f = Math.max(0, Math.min(1, pos - a));
         double light = (pattern.getPixel(x, y) & 255) / 255.0;
         double white = Math.max(0, light - 0.75) * 2.8;
+        double band = 0;
+        if (STYLES[look].equals("TikTok")) {
+            double d = ((double) x / pattern.getWidth() + (double) y / pattern.getHeight()) % 1.0 - 0.5;
+            band = Math.exp(-(d / 0.1) * (d / 0.1));
+        }
         int result = 0xFF000000;
         for (int shift = 16; shift >= 0; shift -= 8) {
             double c = ((c1 >> shift) & 255) * (1 - f) + ((c2 >> shift) & 255) * f;
             c = c * (0.25 + 0.75 * light);
             c = c + (255 - c) * white;
+            c = c * (1 + 1.5 * band) + 45 * band;
             result |= ((int) Math.min(255, c)) << shift;
         }
         return result;
@@ -398,15 +454,27 @@ public class StyleScreen extends Screen {
         try {
             for (int i = 0; i < STYLES.length; i++) {
                 previews[i] = new int[24][24];
-                try (NativeImage pattern = read("/patterns/" + STYLES[i].toLowerCase(Locale.ROOT) + ".png")) {
+                try (NativeImage pattern = read(patternPath(i))) {
                     for (int y = 0; y < 24; y++) {
                         for (int x = 0; x < 24; x++) {
-                            previews[i][y][x] = colorAt(pattern, x * pattern.getWidth() / 24, y * pattern.getHeight() / 24);
+                            previews[i][y][x] = colorAt(pattern, x * pattern.getWidth() / 24, y * pattern.getHeight() / 24, i);
                         }
                     }
                 }
             }
             totemPreview = totemPixels();
+            for (int i = 1; i < SKIES.length; i++) {
+                try (NativeImage img = read("/skies/" + SKIES[i] + ".png")) {
+                    // unteres linkes Feld = eine Seitenansicht
+                    int face = img.getWidth() / 3;
+                    skyPreviews[i] = new int[16][24];
+                    for (int y = 0; y < 16; y++) {
+                        for (int x = 0; x < 24; x++) {
+                            skyPreviews[i][y][x] = img.getPixel(x * face / 24, face + y * face / 16);
+                        }
+                    }
+                }
+            }
             for (int i = 1; i < CRYSTALS.length; i++) {
                 try (NativeImage img = read("/crystals/" + CRYSTALS[i] + "_item.png")) {
                     crystalPreviews[i] = new int[16][16];
@@ -446,6 +514,7 @@ public class StyleScreen extends Screen {
         p.setProperty("eyes", String.valueOf(eyes));
         p.setProperty("crystal", String.valueOf(crystal));
         p.setProperty("scale", String.valueOf(scaleLevel));
+        p.setProperty("sky", String.valueOf(skyChoice));
         p.setProperty("filterOn", String.valueOf(filterOn));
         p.setProperty("saturation", String.valueOf(saturation));
         p.setProperty("contrast", String.valueOf(contrast));
@@ -471,6 +540,7 @@ public class StyleScreen extends Screen {
             eyes = Integer.parseInt(p.getProperty("eyes", "-1"));
             crystal = Math.floorMod(Integer.parseInt(p.getProperty("crystal", "0")), CRYSTALS.length);
             scaleLevel = Math.max(1, Math.min(5, Integer.parseInt(p.getProperty("scale", "1"))));
+            skyChoice = Math.floorMod(Integer.parseInt(p.getProperty("sky", "0")), SKIES.length);
             filterOn = Boolean.parseBoolean(p.getProperty("filterOn", "false"));
             saturation = Integer.parseInt(p.getProperty("saturation", "130"));
             contrast = Integer.parseInt(p.getProperty("contrast", "110"));
