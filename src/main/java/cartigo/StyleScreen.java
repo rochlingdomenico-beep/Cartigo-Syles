@@ -38,6 +38,7 @@ public class StyleScreen extends Screen {
     private static int crystal = 0;
     private static int scaleLevel = 1;
     private static boolean counterOn = true;
+    private static int glintMode = 0; // 0 = Mod, 1 = Normal, 2 = gar keiner
 
     public static boolean counterOn() {
         load();
@@ -129,9 +130,11 @@ public class StyleScreen extends Screen {
             small(5, "Drop Guard", -4, () -> minecraft.setScreen(new DropGuardScreen(this)));
             small(6, "Scale: " + scaleLevel, -18, () -> open(5));
             small(7, "Bild", -19, () -> open(6));
-            tile(cx - 164, cy + 84, 106, 20, "Anwenden", -1, 0, false, this::apply);
-            tile(cx - 53, cy + 84, 106, 20, "Ausschalten", -1, 0, false, this::disable);
-            tile(cx + 58, cy + 84, 106, 20, "Fertig", -1, 0, false, this::onClose);
+            tile(cx - 164, cy + 84, 79, 20, "Anwenden", -1, 0, false, this::apply);
+            tile(cx - 81, cy + 84, 79, 20, "Ausschalten", -1, 0, false, this::disable);
+            tile(cx + 2, cy + 84, 79, 20, "§lMinigames", -1, 0, false,
+                () -> minecraft.setScreen(new MinigamesScreen(this)));
+            tile(cx + 85, cy + 84, 79, 20, "Fertig", -1, 0, false, this::onClose);
         } else if (page == 5) {
             String which = ItemScale.count() == 0 ? "Alle Items" : ItemScale.count() + " ausgewählt";
             tile(cx - 100, cy - 28, 200, 20, "Items wählen: " + which, -1, 0, false,
@@ -178,8 +181,9 @@ public class StyleScreen extends Screen {
         } else if (page == 1) {
             for (int i = 0; i < STYLES.length; i++) {
                 int n = i;
-                tile(cx - 154 + (i % 3) * 104, cy - 58 + (i / 3) * 66, 100, 62, STYLES[i], i, 0, i == style, () -> {
+                tile(cx - 154 + (i % 3) * 104, cy - 58 + (i / 3) * 66, 100, 62, STYLES[i], i, 0, glintMode == 0 && i == style, () -> {
                     style = n;
+                    glintMode = 0;
                     if (STYLES[n].equals("TikTok")) { // Pink wie im Video
                         colors.clear();
                         colors.add(4);
@@ -188,7 +192,13 @@ public class StyleScreen extends Screen {
                     open(0);
                 });
             }
-            tile(cx - 50, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
+            String[] modes = {"Mod-Glint", "Normal", "Kein Glint"};
+            for (int i = 0; i < modes.length; i++) {
+                int n = i;
+                tile(cx - 164 + i * 83, cy + 82, 79, 20, modes[i], -1, 0, i == glintMode,
+                    () -> { glintMode = n; apply(); open(1); });
+            }
+            tile(cx + 85, cy + 82, 79, 20, "Zurück", -1, 0, false, () -> open(0));
         } else if (page == 2) {
             for (int i = 0; i < COLORS.length; i++) {
                 int n = i;
@@ -330,6 +340,41 @@ public class StyleScreen extends Screen {
         return 0;
     }
 
+    private void writeGlint(Path misc) throws IOException {
+        String[] targets = {"enchanted_glint_armor.png", "enchanted_glint_item.png"};
+        for (String target : targets) {
+            Files.deleteIfExists(misc.resolve(target));
+            Files.deleteIfExists(misc.resolve(target + ".mcmeta"));
+        }
+        if (glintMode == 1) return; // Normal: nichts ersetzen
+        if (glintMode == 2) {       // schwarz wird beim Glint unsichtbar
+            try (NativeImage black = new NativeImage(64, 64, false)) {
+                for (int y = 0; y < 64; y++) {
+                    for (int x = 0; x < 64; x++) black.setPixel(x, y, 0xFF000000);
+                }
+                for (String target : targets) black.writeToFile(misc.resolve(target));
+            }
+            return;
+        }
+        try (NativeImage pattern = read(patternPath(style))) {
+            int w = pattern.getWidth();
+            int h = pattern.getHeight();
+            try (NativeImage out = new NativeImage(w, h, false)) {
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        out.setPixel(x, y, colorAt(pattern, x, y, style));
+                    }
+                }
+                // Ruestung UND Items
+                for (String target : new String[] {"enchanted_glint_armor.png", "enchanted_glint_item.png"}) {
+                    out.writeToFile(misc.resolve(target));
+                    Files.writeString(misc.resolve(target + ".mcmeta"), "{\"texture\":{\"blur\":true}}",
+                        StandardCharsets.UTF_8);
+                }
+            }
+        }
+    }
+
     void apply() {
         try {
             Path root = minecraft.getResourcePackDirectory().resolve(FOLDER);
@@ -340,23 +385,7 @@ public class StyleScreen extends Screen {
             Files.writeString(root.resolve("pack.mcmeta"),
                 "{\"pack\":{\"description\":\"Cartigo Styles\",\"min_format\":75,\"max_format\":75}}",
                 StandardCharsets.UTF_8);
-            try (NativeImage pattern = read(patternPath(style))) {
-                int w = pattern.getWidth();
-                int h = pattern.getHeight();
-                try (NativeImage out = new NativeImage(w, h, false)) {
-                    for (int y = 0; y < h; y++) {
-                        for (int x = 0; x < w; x++) {
-                            out.setPixel(x, y, colorAt(pattern, x, y, style));
-                        }
-                    }
-                    // Ruestung UND Items
-                    for (String target : new String[] {"enchanted_glint_armor.png", "enchanted_glint_item.png"}) {
-                        out.writeToFile(misc.resolve(target));
-                        Files.writeString(misc.resolve(target + ".mcmeta"), "{\"texture\":{\"blur\":true}}",
-                            StandardCharsets.UTF_8);
-                    }
-                }
-            }
+            writeGlint(misc);
             Path totem = item.resolve("totem_of_undying.png");
             Files.deleteIfExists(totem);
             if (totemOn) {
@@ -407,7 +436,7 @@ public class StyleScreen extends Screen {
             boolean added = repo.addPack("file/" + FOLDER);
             minecraft.options.updateResourcePacks(repo);
             minecraft.reloadResourcePacks();
-            status = added ? "Angewendet: " + STYLES[style]
+            status = added ? "Angewendet: " + (glintMode == 0 ? STYLES[style] : glintMode == 1 ? "normaler Glint" : "kein Glint")
                 : "Fehler: Pack wurde nicht gefunden";
         } catch (IOException e) {
             status = "Fehler: " + e.getMessage();
@@ -562,6 +591,7 @@ public class StyleScreen extends Screen {
 
     private static void save() throws IOException {
         Properties p = new Properties();
+        p.setProperty("glintMode", String.valueOf(glintMode));
         p.setProperty("style", String.valueOf(style));
         p.setProperty("colors", String.join(",", colors.stream().map(Object::toString).toList()));
         p.setProperty("totemOn", String.valueOf(totemOn));
@@ -586,6 +616,7 @@ public class StyleScreen extends Screen {
         try (var in = Files.newInputStream(configFile())) {
             Properties p = new Properties();
             p.load(in);
+            glintMode = Math.floorMod(Integer.parseInt(p.getProperty("glintMode", "0")), 3);
             style = Math.floorMod(Integer.parseInt(p.getProperty("style", "0")), STYLES.length);
             colors.clear();
             for (String c : p.getProperty("colors", "0").split(",")) {
