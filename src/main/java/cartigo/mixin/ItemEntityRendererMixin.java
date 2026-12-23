@@ -1,6 +1,9 @@
 package cartigo.mixin;
 
+import cartigo.ItemScale;
+import cartigo.ScaledState;
 import cartigo.StyleScreen;
+import net.minecraft.world.entity.item.ItemEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.ItemEntityRenderer;
@@ -17,11 +20,17 @@ public class ItemEntityRendererMixin {
         + "Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;"
         + "Lnet/minecraft/client/renderer/state/CameraRenderState;)V";
 
+    @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/item/ItemEntity;"
+        + "Lnet/minecraft/client/renderer/entity/state/ItemEntityRenderState;F)V", at = @At("TAIL"))
+    private void cartigo$mark(ItemEntity entity, ItemEntityRenderState state, float partialTick, CallbackInfo ci) {
+        ((ScaledState) state).cartigo$setScaled(ItemScale.applies(entity.getItem()));
+    }
+
     @Inject(method = SUBMIT, at = @At("HEAD"))
     private void cartigo$grow(ItemEntityRenderState state, PoseStack pose, SubmitNodeCollector collector,
                               CameraRenderState camera, CallbackInfo ci) {
         pose.pushPose();
-        float scale = StyleScreen.itemScale();
+        float scale = ((ScaledState) state).cartigo$scaled() ? StyleScreen.itemScale() : 1.0F;
         pose.scale(scale, scale, scale);
     }
 

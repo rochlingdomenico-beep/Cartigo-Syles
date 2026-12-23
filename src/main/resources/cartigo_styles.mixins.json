@@ -6,7 +6,10 @@
     "LocalPlayerMixin",
     "GameModeMixin",
     "GameRendererAccessor",
-    "ItemEntityRendererMixin"
+    "ItemEntityRendererMixin",
+    "ItemEntityRenderStateMixin",
+    "TotemPopMixin",
+    "NameTagMixin"
   ],
   "injectors": {
     "defaultRequire": 1

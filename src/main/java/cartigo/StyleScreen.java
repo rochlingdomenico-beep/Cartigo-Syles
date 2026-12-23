@@ -15,8 +15,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.PackRepository;
 
@@ -37,6 +35,11 @@ public class StyleScreen extends Screen {
         "gold_voll", "orange_weiss", "orange_voll", "schwarz_weiss", "schwarz_voll", "illuminati"};
     private static int crystal = 0;
     private static int scaleLevel = 1;
+    private static boolean counterOn = true;
+
+    public static boolean counterOn() {
+        return counterOn;
+    }
     private static final String[] SKIES = {"aus", "christmas", "sternennacht", "sonnenuntergang", "galaxie", "polarlicht"};
     private static final String[] SKY_NAMES = {"Aus", "Christmas", "Sterne", "Abendrot", "Galaxie", "Polarlicht"};
     private static int skyChoice = 0;
@@ -111,10 +114,15 @@ public class StyleScreen extends Screen {
                 () -> minecraft.setScreen(new DropGuardScreen(this)));
             tile(cx - 81, cy - 6, 79, 56, "Scale: " + scaleLevel, -1, 0, false, () -> open(5));
             tile(cx + 2, cy - 6, 79, 56, "Bild: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn, () -> open(6));
-            tile(cx - 124, cy + 56, 120, 24, "Anwenden", -1, 0, false, this::apply);
-            tile(cx + 4, cy + 56, 120, 24, "Ausschalten", -1, 0, false, this::disable);
+            tile(cx - 164, cy + 56, 108, 24, "Totem-Counter: " + (counterOn ? "An" : "Aus"), -1, 0, counterOn,
+                () -> { counterOn = !counterOn; saveQuietly(); open(0); });
+            tile(cx - 54, cy + 56, 108, 24, "Anwenden", -1, 0, false, this::apply);
+            tile(cx + 56, cy + 56, 108, 24, "Ausschalten", -1, 0, false, this::disable);
             tile(cx - 50, cy + 84, 100, 20, "Fertig", -1, 0, false, this::onClose);
         } else if (page == 5) {
+            String which = ItemScale.count() == 0 ? "Alle Items" : ItemScale.count() + " ausgewählt";
+            tile(cx - 100, cy - 28, 200, 20, "Items wählen: " + which, -1, 0, false,
+                () -> minecraft.setScreen(new ItemScaleScreen(this)));
             status = "1 = normal, 5 = ganz groß (nur Items am Boden)";
             for (int i = 1; i <= 5; i++) {
                 int n = i;
@@ -263,7 +271,7 @@ public class StyleScreen extends Screen {
             g.pose().pushMatrix();
             g.pose().translate(cx, ground - 6 + bob);
             g.pose().scale(shownScale, shownScale);
-            g.renderItem(new ItemStack(Items.DIAMOND_SWORD), -8, -16);
+            g.renderItem(ItemScale.preview(), -8, -16);
             g.pose().popMatrix();
         }
         g.drawCenteredString(font, status, cx, top + 216, 0xFF55FF55);
@@ -514,6 +522,7 @@ public class StyleScreen extends Screen {
         p.setProperty("eyes", String.valueOf(eyes));
         p.setProperty("crystal", String.valueOf(crystal));
         p.setProperty("scale", String.valueOf(scaleLevel));
+        p.setProperty("counter", String.valueOf(counterOn));
         p.setProperty("sky", String.valueOf(skyChoice));
         p.setProperty("filterOn", String.valueOf(filterOn));
         p.setProperty("saturation", String.valueOf(saturation));
@@ -541,6 +550,7 @@ public class StyleScreen extends Screen {
             crystal = Math.floorMod(Integer.parseInt(p.getProperty("crystal", "0")), CRYSTALS.length);
             scaleLevel = Math.max(1, Math.min(5, Integer.parseInt(p.getProperty("scale", "1"))));
             skyChoice = Math.floorMod(Integer.parseInt(p.getProperty("sky", "0")), SKIES.length);
+            counterOn = Boolean.parseBoolean(p.getProperty("counter", "true"));
             filterOn = Boolean.parseBoolean(p.getProperty("filterOn", "false"));
             saturation = Integer.parseInt(p.getProperty("saturation", "130"));
             contrast = Integer.parseInt(p.getProperty("contrast", "110"));

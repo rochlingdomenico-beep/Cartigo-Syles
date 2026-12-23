@@ -14,6 +14,7 @@ public class CartigoStyles implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         DropGuard.load();
+        ItemScale.load();
         StyleScreen.load();
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("cartigo_styles", "drop_guard"),
             (graphics, tickCounter) -> DropGuard.drawHotbar(graphics));
@@ -25,6 +26,7 @@ public class CartigoStyles implements ClientModInitializer {
             })));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            TotemCounter.tick(client.level);
             if (StyleScreen.filterOn() && client.level != null && client.gameRenderer.currentPostEffect() == null) {
                 ((GameRendererAccessor) client.gameRenderer).cartigo$setPostEffect(StyleScreen.FILTER);
             }
