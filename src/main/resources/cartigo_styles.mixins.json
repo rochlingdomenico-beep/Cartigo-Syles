@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "cartigo.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "LocalPlayerMixin",
+    "GameModeMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

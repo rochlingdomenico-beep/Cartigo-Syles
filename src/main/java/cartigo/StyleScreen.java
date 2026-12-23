@@ -14,13 +14,17 @@ import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.PackRepository;
 
 public class StyleScreen extends Screen {
     private static final String[] STYLES = {"Lila-Original", "Cartigos-Blitze", "Nyki0r", "TikTok", "Wellen", "Sterne"};
     private static final String[] COLORS = {"Lila", "Tuerkis", "Rot", "Gruen", "Pink", "Gold", "Weiss"};
     private static final int[] RGB = {0xFF9B4DE0, 0xFF2FD6CF, 0xFFD93636, 0xFF3FD14A, 0xFFE84FB0, 0xFFE8B425, 0xFFE8E8E8};
+    private static final Identifier LOGO =
+        Identifier.fromNamespaceAndPath("cartigo_styles", "textures/gui/logo.png");
     private static final String FOLDER = "cartigo_styles_active";
 
     private static int style = 0;
@@ -110,7 +114,7 @@ public class StyleScreen extends Screen {
                         open(2);
                     });
             }
-            status = "Klick 1 bis 3 Farben an, die Zahl zeigt die Reihenfolge";
+            status = "1 bis 3 Farben anklicken, dann Anwenden";
             tile(cx - 104, cy + 82, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
             tile(cx + 4, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
         } else {
@@ -133,7 +137,7 @@ public class StyleScreen extends Screen {
 
     // Unsichtbar darunter liegt ein normaler Button, darueber wird die Box gemalt
     private void tile(int x, int y, int w, int h, String label, int icon, int swatch, boolean selected, Runnable run) {
-        addWidget(Button.builder(Component.literal(label), b -> run.run()).bounds(x, y, w, h).build());
+        addRenderableWidget(Button.builder(Component.literal(label), b -> run.run()).bounds(x, y, w, h).build());
         tiles.add(new Tile(x, y, w, h, label, icon, swatch, selected));
     }
 
@@ -150,12 +154,36 @@ public class StyleScreen extends Screen {
         int cy = height / 2;
         int left = cx - 170;
         int top = cy - 100;
-        Theme.window(g, left, top, 340, 214);
-        g.drawCenteredString(font, "§lCartigo Styles", cx, top + 9, 0xFFFFFFFF);
+
+        // Fenster: dunkles Tannengruen mit rotem Rahmen und Schneekante
+        g.fill(left - 3, top - 3, left + 343, top + 213, 0xFFB3202A);
+        g.fill(left, top, left + 340, top + 210, 0xFF10301F);
+        g.fill(left, top, left + 340, top + 28, 0xFFB3202A);
+        for (int x = 0; x < 340; x += 10) {
+            g.fill(left + x, top + 28, left + x + 10, top + 31 + (x * 7 % 11) / 2, 0xFFFFFFFF);
+        }
+        // Lichterkette
+        long time = System.currentTimeMillis();
+        for (int i = 0; i < 17; i++) {
+            int c = RGB[(int) ((i + time / 400) % RGB.length)];
+            g.fill(left + 8 + i * 20, top + 3, left + 12 + i * 20, top + 7, c);
+        }
+        g.drawCenteredString(font, "§l✦ Cartigo Styles ✦", cx, top + 12, 0xFFFFFFFF);
+
+        g.blit(RenderPipelines.GUI_TEXTURED, LOGO, left + 6, top + 2, 0, 0, 24, 24, 24, 24);
+
+        // Schnee
+        for (int i = 0; i < 45; i++) {
+            int x = left + (i * 79) % 336;
+            int y = top + 34 + (int) ((time / (30 + i % 5 * 9) + i * 53) % 172);
+            g.fill(x, y, x + 2, y + 2, 0x99FFFFFF);
+        }
 
         for (Tile t : tiles) {
             boolean hover = mouseX >= t.x && mouseX < t.x + t.w && mouseY >= t.y && mouseY < t.y + t.h;
-            Theme.card(g, t.x, t.y, t.w, t.h, hover, t.selected);
+            int border = t.selected ? 0xFFFFD700 : hover ? 0xFFFFFFFF : 0xFFC8A24A;
+            g.fill(t.x, t.y, t.x + t.w, t.y + t.h, border);
+            g.fill(t.x + 2, t.y + 2, t.x + t.w - 2, t.y + t.h - 2, hover ? 0xFF8C1C24 : 0xFF1C4A30);
             if (t.styleIcon >= 100) {
                 paint(g, crystalPreviews[t.styleIcon - 100], t.x + (t.w - 32) / 2, t.y + 2, 2);
             } else if (t.styleIcon >= 0) {
@@ -166,48 +194,14 @@ public class StyleScreen extends Screen {
                 paint(g, totemPreview, t.x + (t.w - 16 * size) / 2, t.y + 6, size);
             } else if (t.styleIcon == -4) {
                 DropGuard.drawLock(g, t.x + t.w / 2 - 10, t.y + 10, 4);
-            } else if (t.swatch != 0 && page == 0) {
-                drawMix(g, t.x + 14, t.y + 10, t.w - 28, 26);
             } else if (t.swatch != 0) {
                 int size = Math.min(32, t.h - 22);
-                Theme.box(g, t.x + (t.w - size) / 2, t.y + 6, size, size, t.swatch);
-                int number = numberOf(t.swatch);
-                if (number > 0) {
-                    Theme.box(g, t.x + t.w - 17, t.y + 3, 14, 13, 0xFFFFD35C);
-                    g.drawCenteredString(font, "§0§l" + number, t.x + t.w - 10, t.y + 6, 0xFF000000);
-                }
+                g.fill(t.x + (t.w - size) / 2, t.y + 6, t.x + (t.w + size) / 2, t.y + 6 + size, t.swatch);
             }
             int textY = t.styleIcon != -1 || t.swatch != 0 ? t.y + t.h - 13 : t.y + (t.h - 8) / 2;
             g.drawCenteredString(font, t.label, t.x + t.w / 2, textY, 0xFFFFFFFF);
         }
-        if (page == 2) {
-            g.drawString(font, "Deine Mischung:", cx - 150, cy + 66, 0xFFFFFFFF);
-            drawMix(g, cx - 54, cy + 63, 204, 14);
-        }
-        g.drawCenteredString(font, status, cx, top + 220, 0xFF9CFF9C);
-    }
-
-    private static int numberOf(int rgb) {
-        for (int i = 0; i < colors.size(); i++) {
-            if (RGB[colors.get(i)] == rgb) return i + 1;
-        }
-        return 0;
-    }
-
-    // Farbverlauf aus allen gewaehlten Farben
-    private static void drawMix(GuiGraphics g, int x0, int y0, int w, int h) {
-        for (int x = 0; x < w; x++) {
-            double pos = (double) x / Math.max(1, w - 1) * (colors.size() - 1);
-            int a = (int) Math.min(pos, Math.max(0, colors.size() - 2));
-            int c1 = RGB[colors.get(a)];
-            int c2 = RGB[colors.get(Math.min(a + 1, colors.size() - 1))];
-            double f = Math.max(0, Math.min(1, pos - a));
-            int mixed = 0xFF000000;
-            for (int shift = 16; shift >= 0; shift -= 8) {
-                mixed |= (int) (((c1 >> shift) & 255) * (1 - f) + ((c2 >> shift) & 255) * f) << shift;
-            }
-            g.fill(x0 + x, y0, x0 + x + 1, y0 + h, mixed);
-        }
+        g.drawCenteredString(font, status, cx, top + 216, 0xFF55FF55);
     }
 
     private void apply() {
