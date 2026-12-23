@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "cartigo_styles",
-  "version": "3.0.0",
+  "version": "5.0.0",
   "name": "Cartigo Styles",
   "description": "Armor-Glint und Farbe wählen mit /cartigo",
   "environment": "client",
@@ -24,5 +24,8 @@
     "modmenu": {
       "update_checker": false
     }
-  }
+  },
+  "mixins": [
+    "cartigo_styles.mixins.json"
+  ]
 }
