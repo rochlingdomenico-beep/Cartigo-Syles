@@ -1,5 +1,6 @@
 package cartigo;
 
+import cartigo.mixin.GameRendererAccessor;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.resources.Identifier;
@@ -13,6 +14,7 @@ public class CartigoStyles implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         DropGuard.load();
+        StyleScreen.load();
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("cartigo_styles", "drop_guard"),
             (graphics, tickCounter) -> DropGuard.drawHotbar(graphics));
 
@@ -23,6 +25,9 @@ public class CartigoStyles implements ClientModInitializer {
             })));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (StyleScreen.filterOn() && client.level != null && client.gameRenderer.currentPostEffect() == null) {
+                ((GameRendererAccessor) client.gameRenderer).cartigo$setPostEffect(StyleScreen.FILTER);
+            }
             if (openMenu) {
                 openMenu = false;
                 client.setScreen(new StyleScreen(null));

@@ -14,7 +14,6 @@ import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.repository.PackRepository;
@@ -23,8 +22,6 @@ public class StyleScreen extends Screen {
     private static final String[] STYLES = {"Lila-Original", "Cartigos-Blitze", "Nyki0r", "TikTok", "Wellen", "Sterne"};
     private static final String[] COLORS = {"Lila", "Tuerkis", "Rot", "Gruen", "Pink", "Gold", "Weiss"};
     private static final int[] RGB = {0xFF9B4DE0, 0xFF2FD6CF, 0xFFD93636, 0xFF3FD14A, 0xFFE84FB0, 0xFFE8B425, 0xFFE8E8E8};
-    private static final Identifier LOGO =
-        Identifier.fromNamespaceAndPath("cartigo_styles", "textures/gui/logo.png");
     private static final String FOLDER = "cartigo_styles_active";
 
     private static int style = 0;
@@ -37,6 +34,37 @@ public class StyleScreen extends Screen {
         "rot_voll", "gruen_weiss", "gruen_voll", "pink_weiss", "pink_voll", "gold_weiss",
         "gold_voll", "orange_weiss", "orange_voll", "schwarz_weiss", "schwarz_voll", "illuminati"};
     private static int crystal = 0;
+    private static int scaleLevel = 1;
+    private static boolean filterOn = false;
+    private static int saturation = 130; // Prozent
+    private static int contrast = 110;
+    private static int brightness = 105;
+    private static final float[] SCALES = {1.0F, 1.5F, 2.0F, 2.75F, 3.5F};
+    public static final Identifier FILTER = Identifier.fromNamespaceAndPath("cartigo_styles", "color");
+
+    public static float itemScale() {
+        return SCALES[scaleLevel - 1];
+    }
+
+    public static boolean filterOn() {
+        return filterOn;
+    }
+
+    private static void saveQuietly() {
+        try {
+            save();
+        } catch (IOException e) {
+            status = "Fehler: " + e.getMessage();
+        }
+    }
+
+    // ein Regler: Name, Wert, Minus und Plus
+    private void slider(int y, String name, int value, java.util.function.IntConsumer set) {
+        int cx = width / 2;
+        tile(cx - 154, y, 40, 28, "-", -1, 0, false, () -> { set.accept(Math.max(50, value - 10)); filterOn = true; open(6); });
+        tile(cx - 110, y, 220, 28, name + ": " + value + "%", -1, 0, false, () -> {});
+        tile(cx + 114, y, 40, 28, "+", -1, 0, false, () -> { set.accept(Math.min(200, value + 10)); filterOn = true; open(6); });
+    }
     private final int[][][] crystalPreviews = new int[CRYSTALS.length][][];
     private static boolean loaded = false;
     private static String status = "";
@@ -67,15 +95,38 @@ public class StyleScreen extends Screen {
         int cy = height / 2;
         buildPreviews();
         if (page == 0) {
-            tile(cx - 154, cy - 66, 100, 56, "Armor Glints", style, 0, false, () -> open(1));
-            tile(cx - 50, cy - 66, 100, 56, "Farben", -1, RGB[colors.get(0)], false, () -> open(2));
-            tile(cx + 54, cy - 66, 100, 56, "Totem", -2, 0, false, () -> open(3));
-            tile(cx - 154, cy - 6, 152, 56, "Crystal Styles", 100 + Math.max(1, crystal), 0, false, () -> open(4));
-            tile(cx + 2, cy - 6, 152, 56, "Drop Guard", -4, 0, false,
+            tile(cx - 164, cy - 66, 79, 56, "Glints", style, 0, false, () -> open(1));
+            tile(cx - 81, cy - 66, 79, 56, "Farben", -1, RGB[colors.get(0)], false, () -> open(2));
+            tile(cx + 2, cy - 66, 79, 56, "Totem", -2, 0, false, () -> open(3));
+            tile(cx + 85, cy - 66, 79, 56, "Crystals", 100 + Math.max(1, crystal), 0, false, () -> open(4));
+            tile(cx - 164, cy - 6, 108, 56, "Drop Guard", -4, 0, false,
                 () -> minecraft.setScreen(new DropGuardScreen(this)));
+            tile(cx - 54, cy - 6, 108, 56, "Item Scale: " + scaleLevel, -1, 0, false, () -> open(5));
+            tile(cx + 56, cy - 6, 108, 56, "Bildfarben: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn, () -> open(6));
             tile(cx - 124, cy + 56, 120, 24, "Anwenden", -1, 0, false, this::apply);
             tile(cx + 4, cy + 56, 120, 24, "Ausschalten", -1, 0, false, this::disable);
             tile(cx - 50, cy + 84, 100, 20, "Fertig", -1, 0, false, this::onClose);
+        } else if (page == 5) {
+            status = "1 = normal, 5 = ganz groß (nur Items am Boden)";
+            for (int i = 1; i <= 5; i++) {
+                int n = i;
+                tile(cx - 154 + (i - 1) * 63, cy - 30, 56, 56, String.valueOf(i), -1, 0, i == scaleLevel,
+                    () -> { scaleLevel = n; saveQuietly(); open(5); });
+            }
+            tile(cx - 50, cy + 84, 100, 20, "Zurück", -1, 0, false, () -> open(0));
+        } else if (page == 6) {
+            status = "Danach auf Anwenden klicken";
+            slider(cy - 66, "Sättigung", saturation, v -> saturation = v);
+            slider(cy - 32, "Kontrast", contrast, v -> contrast = v);
+            slider(cy + 2, "Helligkeit", brightness, v -> brightness = v);
+            tile(cx - 154, cy + 42, 100, 26, "Wie im Video", -1, 0, false,
+                () -> { saturation = 150; contrast = 120; brightness = 110; filterOn = true; open(6); });
+            tile(cx - 50, cy + 42, 100, 26, "Normal", -1, 0, false,
+                () -> { saturation = 100; contrast = 100; brightness = 100; open(6); });
+            tile(cx + 54, cy + 42, 100, 26, "Filter: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn,
+                () -> { filterOn = !filterOn; open(6); });
+            tile(cx - 104, cy + 84, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
+            tile(cx + 4, cy + 84, 100, 20, "Zurück", -1, 0, false, () -> open(0));
         } else if (page == 4) {
             for (int i = 0; i < CRYSTALS.length; i++) {
                 int n = i;
@@ -137,7 +188,7 @@ public class StyleScreen extends Screen {
 
     // Unsichtbar darunter liegt ein normaler Button, darueber wird die Box gemalt
     private void tile(int x, int y, int w, int h, String label, int icon, int swatch, boolean selected, Runnable run) {
-        addRenderableWidget(Button.builder(Component.literal(label), b -> run.run()).bounds(x, y, w, h).build());
+        addWidget(Button.builder(Component.literal(label), b -> run.run()).bounds(x, y, w, h).build());
         tiles.add(new Tile(x, y, w, h, label, icon, swatch, selected));
     }
 
@@ -154,36 +205,12 @@ public class StyleScreen extends Screen {
         int cy = height / 2;
         int left = cx - 170;
         int top = cy - 100;
-
-        // Fenster: dunkles Tannengruen mit rotem Rahmen und Schneekante
-        g.fill(left - 3, top - 3, left + 343, top + 213, 0xFFB3202A);
-        g.fill(left, top, left + 340, top + 210, 0xFF10301F);
-        g.fill(left, top, left + 340, top + 28, 0xFFB3202A);
-        for (int x = 0; x < 340; x += 10) {
-            g.fill(left + x, top + 28, left + x + 10, top + 31 + (x * 7 % 11) / 2, 0xFFFFFFFF);
-        }
-        // Lichterkette
-        long time = System.currentTimeMillis();
-        for (int i = 0; i < 17; i++) {
-            int c = RGB[(int) ((i + time / 400) % RGB.length)];
-            g.fill(left + 8 + i * 20, top + 3, left + 12 + i * 20, top + 7, c);
-        }
-        g.drawCenteredString(font, "§l✦ Cartigo Styles ✦", cx, top + 12, 0xFFFFFFFF);
-
-        g.blit(RenderPipelines.GUI_TEXTURED, LOGO, left + 6, top + 2, 0, 0, 24, 24, 24, 24);
-
-        // Schnee
-        for (int i = 0; i < 45; i++) {
-            int x = left + (i * 79) % 336;
-            int y = top + 34 + (int) ((time / (30 + i % 5 * 9) + i * 53) % 172);
-            g.fill(x, y, x + 2, y + 2, 0x99FFFFFF);
-        }
+        Theme.window(g, left, top, 340, 214);
+        g.drawCenteredString(font, "§lCartigo Styles", cx, top + 9, 0xFFFFFFFF);
 
         for (Tile t : tiles) {
             boolean hover = mouseX >= t.x && mouseX < t.x + t.w && mouseY >= t.y && mouseY < t.y + t.h;
-            int border = t.selected ? 0xFFFFD700 : hover ? 0xFFFFFFFF : 0xFFC8A24A;
-            g.fill(t.x, t.y, t.x + t.w, t.y + t.h, border);
-            g.fill(t.x + 2, t.y + 2, t.x + t.w - 2, t.y + t.h - 2, hover ? 0xFF8C1C24 : 0xFF1C4A30);
+            Theme.card(g, t.x, t.y, t.w, t.h, hover, t.selected);
             if (t.styleIcon >= 100) {
                 paint(g, crystalPreviews[t.styleIcon - 100], t.x + (t.w - 32) / 2, t.y + 2, 2);
             } else if (t.styleIcon >= 0) {
@@ -196,12 +223,24 @@ public class StyleScreen extends Screen {
                 DropGuard.drawLock(g, t.x + t.w / 2 - 10, t.y + 10, 4);
             } else if (t.swatch != 0) {
                 int size = Math.min(32, t.h - 22);
-                g.fill(t.x + (t.w - size) / 2, t.y + 6, t.x + (t.w + size) / 2, t.y + 6 + size, t.swatch);
+                Theme.box(g, t.x + (t.w - size) / 2, t.y + 6, size, size, t.swatch);
+                int number = colorNumber(t.swatch);
+                if (number > 0 && page == 2) {
+                    Theme.box(g, t.x + t.w - 17, t.y + 3, 14, 13, 0xFFFFD35C);
+                    g.drawCenteredString(font, String.valueOf(number), t.x + t.w - 10, t.y + 6, 0xFF000000);
+                }
             }
             int textY = t.styleIcon != -1 || t.swatch != 0 ? t.y + t.h - 13 : t.y + (t.h - 8) / 2;
             g.drawCenteredString(font, t.label, t.x + t.w / 2, textY, 0xFFFFFFFF);
         }
         g.drawCenteredString(font, status, cx, top + 216, 0xFF55FF55);
+    }
+
+    private static int colorNumber(int rgb) {
+        for (int i = 0; i < colors.size(); i++) {
+            if (RGB[colors.get(i)] == rgb) return i + 1;
+        }
+        return 0;
     }
 
     private void apply() {
@@ -256,6 +295,10 @@ public class StyleScreen extends Screen {
                     b.writeToFile(crystalItem);
                 }
             }
+            Path effects = root.resolve("assets/cartigo_styles/post_effect");
+            Files.createDirectories(effects);
+            Files.writeString(effects.resolve("color.json"), filterJson(), StandardCharsets.UTF_8);
+            minecraft.gameRenderer.clearPostEffect();
             save();
 
             PackRepository repo = minecraft.getResourcePackRepository();
@@ -271,7 +314,25 @@ public class StyleScreen extends Screen {
         }
     }
 
+    private static String filterJson() {
+        String pass = "{\"vertex_shader\":\"minecraft:core/screenquad\",\"fragment_shader\":\"%s\","
+            + "\"inputs\":[{\"sampler_name\":\"In\",\"target\":\"%s\"}],\"output\":\"%s\",\"uniforms\":{%s}}";
+        String values = "\"CartigoConfig\":[" + number("Saturation", saturation) + "," + number("Contrast", contrast)
+            + "," + number("Brightness", brightness) + "]";
+        String blit = "\"BlitConfig\":[{\"name\":\"ColorModulate\",\"type\":\"vec4\",\"value\":[1.0,1.0,1.0,1.0]}]";
+        return "{\"targets\":{\"swap\":{}},\"passes\":["
+            + String.format(Locale.ROOT, pass, "cartigo_styles:post/color", "minecraft:main", "swap", values) + ","
+            + String.format(Locale.ROOT, pass, "minecraft:post/blit", "swap", "minecraft:main", blit) + "]}";
+    }
+
+    private static String number(String name, int percent) {
+        return "{\"name\":\"" + name + "\",\"type\":\"float\",\"value\":" + (percent / 100.0) + "}";
+    }
+
     private void disable() {
+        filterOn = false;
+        minecraft.gameRenderer.clearPostEffect();
+        saveQuietly();
         PackRepository repo = minecraft.getResourcePackRepository();
         repo.removePack("file/" + FOLDER);
         minecraft.options.updateResourcePacks(repo);
@@ -384,12 +445,17 @@ public class StyleScreen extends Screen {
         p.setProperty("hat", String.valueOf(hat));
         p.setProperty("eyes", String.valueOf(eyes));
         p.setProperty("crystal", String.valueOf(crystal));
+        p.setProperty("scale", String.valueOf(scaleLevel));
+        p.setProperty("filterOn", String.valueOf(filterOn));
+        p.setProperty("saturation", String.valueOf(saturation));
+        p.setProperty("contrast", String.valueOf(contrast));
+        p.setProperty("brightness", String.valueOf(brightness));
         try (var out = Files.newOutputStream(configFile())) {
             p.store(out, "Cartigo Styles");
         }
     }
 
-    private static void load() {
+    static void load() {
         if (loaded || !Files.exists(configFile())) return;
         loaded = true;
         try (var in = Files.newInputStream(configFile())) {
@@ -404,6 +470,11 @@ public class StyleScreen extends Screen {
             hat = Boolean.parseBoolean(p.getProperty("hat", "true"));
             eyes = Integer.parseInt(p.getProperty("eyes", "-1"));
             crystal = Math.floorMod(Integer.parseInt(p.getProperty("crystal", "0")), CRYSTALS.length);
+            scaleLevel = Math.max(1, Math.min(5, Integer.parseInt(p.getProperty("scale", "1"))));
+            filterOn = Boolean.parseBoolean(p.getProperty("filterOn", "false"));
+            saturation = Integer.parseInt(p.getProperty("saturation", "130"));
+            contrast = Integer.parseInt(p.getProperty("contrast", "110"));
+            brightness = Integer.parseInt(p.getProperty("brightness", "105"));
         } catch (IOException | NumberFormatException e) {
             status = "Einstellungen konnten nicht geladen werden";
         }
