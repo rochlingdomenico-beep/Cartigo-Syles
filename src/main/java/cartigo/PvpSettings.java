@@ -68,7 +68,7 @@ public final class PvpSettings {
         }
     }
 
-    private static int tint(int pixel, int color) {
+    static int tint(int pixel, int color) {
         int r = (pixel >> 16) & 255;
         int g = (pixel >> 8) & 255;
         int b = pixel & 255;

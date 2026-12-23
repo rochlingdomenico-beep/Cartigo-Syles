@@ -7,6 +7,7 @@ import net.minecraft.resources.Identifier;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 
 public class CartigoStyles implements ClientModInitializer {
     private static boolean openMenu;
@@ -25,7 +26,12 @@ public class CartigoStyles implements ClientModInitializer {
                 return 1;
             })));
 
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
+            if (!overlay) Auction.message(message.getString());
+        });
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            Auction.tick(client);
             TotemCounter.tick(client.level);
             if (StyleScreen.filterOn() && client.level != null && client.gameRenderer.currentPostEffect() == null) {
                 ((GameRendererAccessor) client.gameRenderer).cartigo$setPostEffect(StyleScreen.FILTER);

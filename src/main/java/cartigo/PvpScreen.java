@@ -29,21 +29,20 @@ public class PvpScreen extends Screen {
     @Override
     protected void init() {
         tiles.clear();
-        int cx = width / 2;
-        int cy = height / 2;
-        row(cy - 78, "Feuer-Höhe", PvpSettings.fireHeight, 0, 100, v -> PvpSettings.fireHeight = v);
-        row(cy - 54, "Schild-Höhe", PvpSettings.shieldHeight, 0, 100, v -> PvpSettings.shieldHeight = v);
-        row(cy - 30, "Totem-Höhe", PvpSettings.totemHeight, 0, 100, v -> PvpSettings.totemHeight = v);
-        row(cy - 6, "Totem-Pop", PvpSettings.popSize, 10, 150, v -> PvpSettings.popSize = v);
+        int x = width / 2 - 160;
+        int top = height / 2 - 100;
+        row(x, top + 116, "Feuer", PvpSettings.fireHeight, 0, 100, v -> PvpSettings.fireHeight = v);
+        row(x + 162, top + 116, "Schild", PvpSettings.shieldHeight, 0, 100, v -> PvpSettings.shieldHeight = v);
+        row(x, top + 140, "Totem", PvpSettings.totemHeight, 0, 100, v -> PvpSettings.totemHeight = v);
+        row(x + 162, top + 140, "Totem-Pop", PvpSettings.popSize, 10, 150, v -> PvpSettings.popSize = v);
         for (int i = 0; i < PvpSettings.FIRE_NAMES.length; i++) {
             int n = i;
-            tile(cx - 164 + (i % 4) * 56, cy + 34 + (i / 4) * 22, 54, 20, PvpSettings.FIRE_NAMES[i],
-                PvpSettings.FIRE_RGB[i], i == PvpSettings.fireColor, () -> {
-                    PvpSettings.fireColor = n;
-                    changed();
-                });
+            tile(x + i * 40, top + 166, 38, 18, "", PvpSettings.FIRE_RGB[i], i == PvpSettings.fireColor, () -> {
+                PvpSettings.fireColor = n;
+                changed();
+            });
         }
-        tile(cx - 164, cy + 84, 110, 20, "Alles normal", 0, false, () -> {
+        tile(x, top + 189, 104, 20, "Alles normal", 0, false, () -> {
             PvpSettings.fireHeight = 100;
             PvpSettings.shieldHeight = 100;
             PvpSettings.totemHeight = 100;
@@ -51,8 +50,8 @@ public class PvpScreen extends Screen {
             PvpSettings.fireColor = 0;
             changed();
         });
-        tile(cx - 50, cy + 84, 110, 20, "Farbe anwenden", 0, false, () -> parent.apply());
-        tile(cx + 64, cy + 84, 100, 20, "Zurück", 0, false, this::onClose);
+        tile(x + 108, top + 189, 104, 20, "Farbe anwenden", 0, false, () -> parent.apply());
+        tile(x + 216, top + 189, 104, 20, "Zurück", 0, false, this::onClose);
     }
 
     private void changed() {
@@ -60,11 +59,10 @@ public class PvpScreen extends Screen {
         rebuildWidgets();
     }
 
-    private void row(int y, String name, int value, int min, int max, IntConsumer set) {
-        int x = width / 2 - 164;
-        tile(x, y, 24, 20, "-", 0, false, () -> { set.accept(Math.max(min, value - 10)); changed(); });
-        tile(x + 26, y, 168, 20, name + ": " + value + "%", 0, false, () -> {});
-        tile(x + 196, y, 24, 20, "+", 0, false, () -> { set.accept(Math.min(max, value + 10)); changed(); });
+    private void row(int x, int y, String name, int value, int min, int max, IntConsumer set) {
+        tile(x, y, 22, 22, "-", 0, false, () -> { set.accept(Math.max(min, value - 10)); changed(); });
+        tile(x + 24, y, 110, 22, name + " " + value + "%", 0, false, () -> {});
+        tile(x + 136, y, 22, 22, "+", 0, false, () -> { set.accept(Math.min(max, value + 10)); changed(); });
     }
 
     private void tile(int x, int y, int w, int h, String label, int swatch, boolean selected, Runnable run) {
@@ -76,32 +74,36 @@ public class PvpScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         super.render(g, mouseX, mouseY, delta);
         int cx = width / 2;
-        int cy = height / 2;
-        int top = cy - 100;
+        int top = height / 2 - 100;
         Theme.window(g, cx - 170, top, 340, 214);
         g.drawCenteredString(font, "§lPvP-Settings", cx, top + 9, 0xFFFFFFFF);
+        preview(g, cx - 160, top + 30, 320, 82);
         for (Tile t : tiles) {
             boolean hover = mouseX >= t.x && mouseX < t.x + t.w && mouseY >= t.y && mouseY < t.y + t.h;
             Theme.card(g, t.x, t.y, t.w, t.h, hover, t.selected);
-            if (t.swatch != 0) Theme.box(g, t.x + 4, t.y + t.h - 4, t.w - 8, 2, t.swatch);
+            if (t.swatch != 0) Theme.box(g, t.x + 4, t.y + 4, t.w - 8, t.h - 8, t.swatch);
             g.drawCenteredString(font, t.label, t.x + t.w / 2, t.y + (t.h - 8) / 2, 0xFFFFFFFF);
         }
-        // kleine Vorschau: so sitzt alles auf dem Bildschirm
-        int px = cx + 66;
-        int py = cy - 78;
-        Theme.box(g, px, py, 98, 92, 0xFF26303F);
-        int bottom = py + 92;
-        int fire = 8 + PvpSettings.fireHeight * 36 / 100;
-        for (int i = 0; i < 14; i++) {
-            int h = Math.max(4, fire - (i * 7 % 13));
-            Theme.box(g, px + i * 7, bottom - h, 7, h, (PvpSettings.FIRE_RGB[PvpSettings.fireColor] & 0x00FFFFFF) | 0x99000000);
-        }
-        g.renderItem(new ItemStack(Items.SHIELD), px + 14, bottom - 18 - PvpSettings.shieldHeight * 36 / 100);
-        g.renderItem(new ItemStack(Items.TOTEM_OF_UNDYING), px + 68, bottom - 18 - PvpSettings.totemHeight * 36 / 100);
-        g.pose().pushMatrix();
-        g.pose().translate(px + 49, py + 26);
-        g.pose().scale(PvpSettings.popScale() * 2.0F, PvpSettings.popScale() * 2.0F);
-        g.renderItem(new ItemStack(Items.TOTEM_OF_UNDYING), -8, -8);
-        g.pose().popMatrix();
+    }
+
+    // so sieht es im Spiel ungefaehr aus
+    private void preview(GuiGraphics g, int x, int y, int w, int h) {
+        int bottom = y + h;
+        g.enableScissor(x, y, x + w, bottom);
+        Art.scene(g, x, y, w, h, 4, 100, 100, 100);
+        int fireTop = bottom - (8 + PvpSettings.fireHeight * 56 / 100);
+        Art.flame(g, x + 4, fireTop, 4);
+        Art.flame(g, x + w - 68, fireTop, 4);
+        float shieldY = bottom - 24 + (100 - PvpSettings.shieldHeight) * 0.36F;
+        float totemY = bottom - 24 + (100 - PvpSettings.totemHeight) * 0.36F;
+        Art.item(g, new ItemStack(Items.SHIELD), x + 90, shieldY, 3.0F);
+        Art.item(g, new ItemStack(Items.TOTEM_OF_UNDYING), x + w - 90, totemY, 3.0F);
+        float pulse = 1.0F + 0.06F * (float) Math.sin(System.currentTimeMillis() / 200.0);
+        Art.item(g, new ItemStack(Items.TOTEM_OF_UNDYING), x + w / 2.0F, y + h / 2.0F,
+            PvpSettings.popScale() * 3.0F * pulse);
+        g.fill(x + w / 2 - 4, y + h / 2, x + w / 2 + 5, y + h / 2 + 1, 0xCCFFFFFF); // Fadenkreuz
+        g.fill(x + w / 2, y + h / 2 - 4, x + w / 2 + 1, y + h / 2 + 5, 0xCCFFFFFF);
+        g.disableScissor();
+        Theme.outline(g, x, y, w, h, 0xAAFFFFFF);
     }
 }

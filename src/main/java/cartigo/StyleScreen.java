@@ -16,6 +16,8 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.server.packs.repository.PackRepository;
 
 public class StyleScreen extends Screen {
@@ -77,9 +79,9 @@ public class StyleScreen extends Screen {
     // ein Regler: Name, Wert, Minus und Plus
     private void slider(int y, String name, int value, java.util.function.IntConsumer set) {
         int cx = width / 2;
-        tile(cx - 154, y, 40, 28, "-", -1, 0, false, () -> { set.accept(Math.max(50, value - 10)); filterOn = true; open(6); });
-        tile(cx - 110, y, 220, 28, name + ": " + value + "%", -1, 0, false, () -> {});
-        tile(cx + 114, y, 40, 28, "+", -1, 0, false, () -> { set.accept(Math.min(200, value + 10)); filterOn = true; open(6); });
+        tile(cx - 154, y, 40, 22, "-", -1, 0, false, () -> { set.accept(Math.max(50, value - 10)); filterOn = true; open(6); });
+        tile(cx - 110, y, 220, 22, name + ": " + value + "%", -1, 0, false, () -> {});
+        tile(cx + 114, y, 40, 22, "+", -1, 0, false, () -> { set.accept(Math.min(200, value + 10)); filterOn = true; open(6); });
     }
     private final int[][][] crystalPreviews = new int[CRYSTALS.length][][];
     private static boolean loaded = false;
@@ -111,22 +113,25 @@ public class StyleScreen extends Screen {
         int cy = height / 2;
         buildPreviews();
         if (page == 0) {
-            tile(cx - 164, cy - 66, 79, 56, "Glints", style, 0, false, () -> open(1));
-            tile(cx - 81, cy - 66, 79, 56, "Farben", -1, RGB[colors.get(0)], false, () -> open(2));
-            tile(cx + 2, cy - 66, 79, 56, "Totem", -2, 0, false, () -> open(3));
-            tile(cx + 85, cy - 66, 79, 56, "Crystals", 100 + Math.max(1, crystal), 0, false, () -> open(4));
-            tile(cx + 85, cy - 6, 79, 56, "Himmel", 200 + Math.max(1, skyChoice), 0, false, () -> open(7));
-            tile(cx - 164, cy - 6, 79, 56, "Drop Guard", -4, 0, false,
-                () -> minecraft.setScreen(new DropGuardScreen(this)));
-            tile(cx - 81, cy - 6, 79, 56, "Scale: " + scaleLevel, -1, 0, false, () -> open(5));
-            tile(cx + 2, cy - 6, 79, 56, "Bild: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn, () -> open(6));
-            tile(cx - 164, cy + 56, 108, 24, "Totem-Counter: " + (counterOn ? "An" : "Aus"), -1, 0, counterOn,
-                () -> minecraft.setScreen(new CounterScreen(this)));
-            tile(cx - 54, cy + 56, 108, 24, "Anwenden", -1, 0, false, this::apply);
-            tile(cx + 56, cy + 56, 108, 24, "Ausschalten", -1, 0, false, this::disable);
-            tile(cx - 110, cy + 84, 108, 20, "PvP-Settings", -1, 0, false,
+            // oben gross: das Wichtigste
+            tile(cx - 162, cy - 70, 106, 62, "§lPvP-Settings", -10, 0, false,
                 () -> minecraft.setScreen(new PvpScreen(this)));
-            tile(cx + 2, cy + 84, 108, 20, "Fertig", -1, 0, false, this::onClose);
+            tile(cx - 53, cy - 70, 106, 62, "§lTotem-Counter", -11, 0, counterOn,
+                () -> minecraft.setScreen(new CounterScreen(this)));
+            tile(cx + 56, cy - 70, 106, 62, "§lAuktion", -12, 0, Auction.state == Auction.State.RUNNING,
+                () -> minecraft.setScreen(new AuctionScreen(this)));
+            // darunter klein: das Aussehen
+            small(0, "Glints", -13, () -> open(1));
+            small(1, "Farben", -14, () -> open(2));
+            small(2, "Totem", -15, () -> open(3));
+            small(3, "Crystals", -16, () -> open(4));
+            small(4, "Himmel", -17, () -> open(7));
+            small(5, "Drop Guard", -4, () -> minecraft.setScreen(new DropGuardScreen(this)));
+            small(6, "Scale: " + scaleLevel, -18, () -> open(5));
+            small(7, "Bild", -19, () -> open(6));
+            tile(cx - 164, cy + 84, 106, 20, "Anwenden", -1, 0, false, this::apply);
+            tile(cx - 53, cy + 84, 106, 20, "Ausschalten", -1, 0, false, this::disable);
+            tile(cx + 58, cy + 84, 106, 20, "Fertig", -1, 0, false, this::onClose);
         } else if (page == 5) {
             String which = ItemScale.count() == 0 ? "Alle Items" : ItemScale.count() + " ausgewählt";
             tile(cx - 100, cy - 28, 200, 20, "Items wählen: " + which, -1, 0, false,
@@ -134,7 +139,7 @@ public class StyleScreen extends Screen {
             status = "1 = normal, 5 = ganz groß (nur Items am Boden)";
             for (int i = 1; i <= 5; i++) {
                 int n = i;
-                tile(cx - 154 + (i - 1) * 63, cy - 66, 56, 34, String.valueOf(i), -1, 0, i == scaleLevel,
+                tile(cx - 154 + (i - 1) * 63, cy - 66, 56, 34, String.valueOf(i), -100 - i, 0, i == scaleLevel,
                     () -> { scaleLevel = n; saveQuietly(); open(5); });
             }
             tile(cx - 50, cy + 84, 100, 20, "Zurück", -1, 0, false, () -> open(0));
@@ -149,17 +154,17 @@ public class StyleScreen extends Screen {
             tile(cx + 4, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
         } else if (page == 6) {
             status = "Danach auf Anwenden klicken";
-            slider(cy - 66, "Sättigung", saturation, v -> saturation = v);
-            slider(cy - 32, "Kontrast", contrast, v -> contrast = v);
-            slider(cy + 2, "Helligkeit", brightness, v -> brightness = v);
-            tile(cx - 154, cy + 42, 100, 26, "Wie im Video", -1, 0, false,
+            slider(cy - 6, "Sättigung", saturation, v -> saturation = v);
+            slider(cy + 18, "Kontrast", contrast, v -> contrast = v);
+            slider(cy + 42, "Helligkeit", brightness, v -> brightness = v);
+            tile(cx - 154, cy + 66, 100, 18, "Wie im Video", -1, 0, false,
                 () -> { saturation = 150; contrast = 120; brightness = 110; filterOn = true; open(6); });
-            tile(cx - 50, cy + 42, 100, 26, "Normal", -1, 0, false,
+            tile(cx - 50, cy + 66, 100, 18, "Normal", -1, 0, false,
                 () -> { saturation = 100; contrast = 100; brightness = 100; open(6); });
-            tile(cx + 54, cy + 42, 100, 26, "Filter: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn,
+            tile(cx + 54, cy + 66, 100, 18, "Filter: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn,
                 () -> { filterOn = !filterOn; open(6); });
-            tile(cx - 104, cy + 84, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
-            tile(cx + 4, cy + 84, 100, 20, "Zurück", -1, 0, false, () -> open(0));
+            tile(cx - 104, cy + 88, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
+            tile(cx + 4, cy + 88, 100, 20, "Zurück", -1, 0, false, () -> open(0));
         } else if (page == 4) {
             for (int i = 0; i < CRYSTALS.length; i++) {
                 int n = i;
@@ -219,6 +224,25 @@ public class StyleScreen extends Screen {
         }
     }
 
+    private static ItemStack icon(int code) {
+        return new ItemStack(switch (code) {
+            case -10 -> Items.SHIELD;
+            case -11 -> Items.TOTEM_OF_UNDYING;
+            case -12 -> Items.GOLD_INGOT;
+            case -13 -> Items.ENCHANTED_BOOK;
+            case -14 -> Items.PURPLE_DYE;
+            case -15 -> Items.TOTEM_OF_UNDYING;
+            case -16 -> Items.END_CRYSTAL;
+            case -17 -> Items.ENDER_EYE;
+            case -18 -> Items.DIAMOND_SWORD;
+            default -> Items.PAINTING;
+        });
+    }
+
+    private void small(int i, String label, int icon, Runnable run) {
+        tile(width / 2 - 164 + (i % 4) * 83, height / 2 - 2 + (i / 4) * 41, 79, 38, label, icon, 0, false, run);
+    }
+
     // Unsichtbar darunter liegt ein normaler Button, darueber wird die Box gemalt
     private void tile(int x, int y, int w, int h, String label, int icon, int swatch, boolean selected, Runnable run) {
         addWidget(Button.builder(Component.literal(label), b -> run.run()).bounds(x, y, w, h).build());
@@ -241,10 +265,18 @@ public class StyleScreen extends Screen {
         Theme.window(g, left, top, 340, 214);
         g.drawCenteredString(font, "§lCartigo Styles", cx, top + 9, 0xFFFFFFFF);
 
+        ItemStack sample = page == 5 ? ItemScale.preview() : ItemStack.EMPTY;
         for (Tile t : tiles) {
             boolean hover = mouseX >= t.x && mouseX < t.x + t.w && mouseY >= t.y && mouseY < t.y + t.h;
             Theme.card(g, t.x, t.y, t.w, t.h, hover, t.selected);
-            if (t.styleIcon >= 200) {
+            boolean smallCard = page == 0 && t.h == 38;
+            if (t.styleIcon <= -100) {
+                Art.item(g, sample, t.x + t.w / 2.0F, t.y + 12, 0.45F + (-100 - t.styleIcon) * 0.13F);
+            } else if (t.styleIcon <= -10) {
+                Art.item(g, icon(t.styleIcon), t.x + t.w / 2.0F, t.y + (smallCard ? 14 : 27), smallCard ? 1.25F : 2.5F);
+            } else if (smallCard && t.styleIcon == -4) {
+                DropGuard.drawLock(g, t.x + t.w / 2 - 5, t.y + 5, 2);
+            } else if (t.styleIcon >= 200) {
                 paint(g, skyPreviews[t.styleIcon - 200], t.x + (t.w - 48) / 2, t.y + 6, 2);
             } else if (t.styleIcon >= 100) {
                 paint(g, crystalPreviews[t.styleIcon - 100], t.x + (t.w - 32) / 2, t.y + 2, 2);
@@ -268,18 +300,24 @@ public class StyleScreen extends Screen {
             int textY = t.styleIcon != -1 || t.swatch != 0 ? t.y + t.h - 13 : t.y + (t.h - 8) / 2;
             g.drawCenteredString(font, t.label, t.x + t.w / 2, textY, 0xFFFFFFFF);
         }
+        if (page == 6) {
+            Art.scene(g, cx - 154, cy - 72, 150, 63, 3, 100, 100, 100);
+            Art.scene(g, cx + 4, cy - 72, 150, 63, 3, saturation, contrast, brightness);
+            g.drawString(font, "§lVorher", cx - 150, cy - 68, 0xFFFFFFFF);
+            g.drawString(font, "§lNachher", cx + 8, cy - 68, 0xFFFFFFFF);
+        }
         if (page == 5) {
+            Art.scene(g, cx - 154, cy - 6, 308, 87, 3, 100, 100, 100);
             // Schwert liegt auf dem Boden, wippt und waechst weich zur gewaehlten Stufe
             shownScale += (itemScale() - shownScale) * 0.12F;
-            int ground = cy + 68;
+            int ground = cy + 72;
             float bob = (float) Math.sin(System.currentTimeMillis() / 300.0) * 3.0F;
-            Theme.box(g, cx - 90, ground, 180, 6, 0xFF4E8F3A);
             int shadow = (int) (7 * shownScale);
             Theme.box(g, cx - shadow, ground - 3, shadow * 2, 4, 0x88000000);
             g.pose().pushMatrix();
             g.pose().translate(cx, ground - 6 + bob);
             g.pose().scale(shownScale, shownScale);
-            g.renderItem(ItemScale.preview(), -8, -16);
+            g.renderItem(sample, -8, -16);
             g.pose().popMatrix();
         }
         g.drawCenteredString(font, status, cx, top + 216, 0xFF55FF55);
