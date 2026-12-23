@@ -5,9 +5,11 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.fabricmc.loader.api.FabricLoader;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -21,21 +23,35 @@ public class StyleScreen extends Screen {
     private static final String[] STYLES = {"Lila-Original", "Cartigos-Blitze", "Nyki0r", "TikTok", "Wellen", "Sterne"};
     private static final String[] COLORS = {"Lila", "Tuerkis", "Rot", "Gruen", "Pink", "Gold", "Weiss"};
     private static final int[] RGB = {0xFF9B4DE0, 0xFF2FD6CF, 0xFFD93636, 0xFF3FD14A, 0xFFE84FB0, 0xFFE8B425, 0xFFE8E8E8};
-    private static final Identifier PREVIEWS =
-        Identifier.fromNamespaceAndPath("cartigo_styles", "textures/gui/previews.png");
+    private static final Identifier LOGO =
+        Identifier.fromNamespaceAndPath("cartigo_styles", "textures/gui/logo.png");
     private static final String FOLDER = "cartigo_styles_active";
 
     private static int style = 0;
-    private static int color = 0;
+    private static final List<Integer> colors = new ArrayList<>(List.of(0)); // bis zu 3 Farben
+    private static boolean totemOn = false;
+    private static boolean hat = true;
+    private static int eyes = -1; // -1 = normal
+    private static boolean loaded = false;
     private static String status = "";
 
-    private int page = 0; // 0 = Start, 1 = Glints, 2 = Farben
+    private final Screen parent;
+    private int page = 0; // 0 = Start, 1 = Glints, 2 = Farben, 3 = Totem
     private final List<Tile> tiles = new ArrayList<>();
+    private final int[][][] previews = new int[STYLES.length][][];
+    private int[][] totemPreview;
 
     private record Tile(int x, int y, int w, int h, String label, int styleIcon, int swatch, boolean selected) {}
 
-    public StyleScreen() {
+    public StyleScreen(Screen parent) {
         super(Component.literal("Cartigo Styles"));
+        this.parent = parent;
+        load();
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
     }
 
     @Override
@@ -43,26 +59,60 @@ public class StyleScreen extends Screen {
         tiles.clear();
         int cx = width / 2;
         int cy = height / 2;
+        buildPreviews();
         if (page == 0) {
-            tile(cx - 124, cy - 50, 120, 70, "Armor Glints", style, 0, false, () -> open(1));
-            tile(cx + 4, cy - 50, 120, 70, "Farben", -1, RGB[color], false, () -> open(2));
+            tile(cx - 154, cy - 50, 100, 70, "Armor Glints", style, 0, false, () -> open(1));
+            tile(cx - 50, cy - 50, 100, 70, "Farben", -1, RGB[colors.get(0)], false, () -> open(2));
+            tile(cx + 54, cy - 50, 100, 70, "Totem", -2, 0, false, () -> open(3));
             tile(cx - 124, cy + 28, 120, 26, "Anwenden", -1, 0, false, this::apply);
             tile(cx + 4, cy + 28, 120, 26, "Ausschalten", -1, 0, false, this::disable);
             tile(cx - 50, cy + 62, 100, 20, "Fertig", -1, 0, false, this::onClose);
         } else if (page == 1) {
             for (int i = 0; i < STYLES.length; i++) {
                 int n = i;
-                tile(cx - 154 + (i % 3) * 104, cy - 58 + (i / 3) * 66, 100, 62, STYLES[i], i, 0,
-                    i == style, () -> { style = n; apply(); open(0); });
+                tile(cx - 154 + (i % 3) * 104, cy - 58 + (i / 3) * 66, 100, 62, STYLES[i], i, 0, i == style, () -> {
+                    style = n;
+                    if (STYLES[n].equals("TikTok")) { // Pink, Weiss, Lila wie im Video
+                        colors.clear();
+                        colors.addAll(List.of(4, 6, 0));
+                    }
+                    apply();
+                    open(0);
+                });
             }
             tile(cx - 50, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
-        } else {
+        } else if (page == 2) {
             for (int i = 0; i < COLORS.length; i++) {
                 int n = i;
-                tile(cx - 154 + (i % 4) * 78, cy - 50 + (i / 4) * 60, 74, 56, COLORS[i], -1, RGB[i],
-                    i == color, () -> { color = n; apply(); open(0); });
+                tile(cx - 154 + (i % 4) * 78, cy - 58 + (i / 4) * 60, 74, 56, COLORS[i], -1, RGB[i],
+                    colors.contains(i), () -> {
+                        if (colors.contains(n)) {
+                            if (colors.size() > 1) colors.remove(Integer.valueOf(n));
+                        } else {
+                            if (colors.size() == 3) colors.remove(0);
+                            colors.add(n);
+                        }
+                        open(2);
+                    });
             }
-            tile(cx - 50, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
+            status = "1 bis 3 Farben anklicken, dann Anwenden";
+            tile(cx - 104, cy + 82, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
+            tile(cx + 4, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
+        } else {
+            tile(cx - 154, cy - 58, 100, 70, "Vorschau", -2, 0, false, () -> {});
+            tile(cx - 50, cy - 58, 204, 33, "Eigenes Totem: " + (totemOn ? "An" : "Aus"), -1, 0, totemOn,
+                () -> { totemOn = !totemOn; open(3); });
+            tile(cx - 50, cy - 21, 204, 33, "Weihnachtsmütze: " + (hat ? "An" : "Aus"), -1, 0, hat,
+                () -> { hat = !hat; totemOn = true; open(3); });
+            for (int i = -1; i < COLORS.length; i++) {
+                int n = i;
+                int k = i + 1;
+                tile(cx - 154 + (k % 4) * 78, cy + 18 + (k / 4) * 30, 74, 26, i < 0 ? "Normal" : COLORS[i], -1, 0,
+                    eyes == i, () -> { eyes = n; totemOn = true; open(3); });
+            }
+            status = "Farbe = Augenfarbe";
+            tile(cx - 104, cy + 82, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
+            tile(cx + 4, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
         }
     }
 
@@ -73,6 +123,7 @@ public class StyleScreen extends Screen {
     }
 
     private void open(int next) {
+        if (next == 0 && !status.startsWith("Angewendet") && !status.startsWith("Fehler")) status = "";
         page = next;
         rebuildWidgets();
     }
@@ -100,6 +151,8 @@ public class StyleScreen extends Screen {
         }
         g.drawCenteredString(font, "§l✦ Cartigo Styles ✦", cx, top + 12, 0xFFFFFFFF);
 
+        g.blit(RenderPipelines.GUI_TEXTURED, LOGO, left + 6, top + 2, 0, 0, 24, 24, 24, 24);
+
         // Schnee
         for (int i = 0; i < 45; i++) {
             int x = left + (i * 79) % 336;
@@ -113,14 +166,14 @@ public class StyleScreen extends Screen {
             g.fill(t.x, t.y, t.x + t.w, t.y + t.h, border);
             g.fill(t.x + 2, t.y + 2, t.x + t.w - 2, t.y + t.h - 2, hover ? 0xFF8C1C24 : 0xFF1C4A30);
             if (t.styleIcon >= 0) {
-                int size = Math.min(48, t.h - 22);
-                g.blit(RenderPipelines.GUI_TEXTURED, PREVIEWS, t.x + (t.w - size) / 2, t.y + 6,
-                    t.styleIcon * size, color * size, size, size, STYLES.length * size, COLORS.length * size);
+                paint(g, previews[t.styleIcon], t.x + (t.w - 48) / 2, t.y + 2 + Math.max(0, (t.h - 66) / 2), 2);
+            } else if (t.styleIcon == -2) {
+                paint(g, totemPreview, t.x + (t.w - 48) / 2, t.y + 6, 3);
             } else if (t.swatch != 0) {
                 int size = Math.min(40, t.h - 22);
                 g.fill(t.x + (t.w - size) / 2, t.y + 6, t.x + (t.w + size) / 2, t.y + 6 + size, t.swatch);
             }
-            int textY = t.styleIcon >= 0 || t.swatch != 0 ? t.y + t.h - 13 : t.y + (t.h - 8) / 2;
+            int textY = t.styleIcon != -1 || t.swatch != 0 ? t.y + t.h - 13 : t.y + (t.h - 8) / 2;
             g.drawCenteredString(font, t.label, t.x + t.w / 2, textY, 0xFFFFFFFF);
         }
         g.drawCenteredString(font, status, cx, top + 216, 0xFF55FF55);
@@ -130,17 +183,43 @@ public class StyleScreen extends Screen {
         try {
             Path root = minecraft.getResourcePackDirectory().resolve(FOLDER);
             Path misc = root.resolve("assets/minecraft/textures/misc");
+            Path item = root.resolve("assets/minecraft/textures/item");
             Files.createDirectories(misc);
+            Files.createDirectories(item);
             Files.writeString(root.resolve("pack.mcmeta"),
                 "{\"pack\":{\"description\":\"Cartigo Styles\",\"min_format\":75,\"max_format\":75}}",
                 StandardCharsets.UTF_8);
-            String name = (STYLES[style] + "_" + COLORS[color]).toLowerCase(Locale.ROOT);
-            // Ruestung UND Items, sonst sieht man an Waffen keine Aenderung
-            for (String target : new String[] {"enchanted_glint_armor.png", "enchanted_glint_item.png"}) {
-                copy(name + ".png", misc.resolve(target));
-                Files.writeString(misc.resolve(target + ".mcmeta"), "{\"texture\":{\"blur\":true}}",
-                    StandardCharsets.UTF_8);
+            try (NativeImage pattern = read("/patterns/" + STYLES[style].toLowerCase(Locale.ROOT) + ".png")) {
+                int w = pattern.getWidth();
+                int h = pattern.getHeight();
+                try (NativeImage out = new NativeImage(w, h, false)) {
+                    for (int y = 0; y < h; y++) {
+                        for (int x = 0; x < w; x++) {
+                            out.setPixel(x, y, colorAt(pattern, x, y));
+                        }
+                    }
+                    // Ruestung UND Items
+                    for (String target : new String[] {"enchanted_glint_armor.png", "enchanted_glint_item.png"}) {
+                        out.writeToFile(misc.resolve(target));
+                        Files.writeString(misc.resolve(target + ".mcmeta"), "{\"texture\":{\"blur\":true}}",
+                            StandardCharsets.UTF_8);
+                    }
+                }
             }
+            Path totem = item.resolve("totem_of_undying.png");
+            Files.deleteIfExists(totem);
+            if (totemOn) {
+                int[][] px = totemPixels();
+                try (NativeImage out = new NativeImage(16, 16, true)) {
+                    for (int y = 0; y < 16; y++) {
+                        for (int x = 0; x < 16; x++) {
+                            out.setPixel(x, y, px[y][x]);
+                        }
+                    }
+                    out.writeToFile(totem);
+                }
+            }
+            save();
 
             PackRepository repo = minecraft.getResourcePackRepository();
             repo.reload();
@@ -148,7 +227,7 @@ public class StyleScreen extends Screen {
             boolean added = repo.addPack("file/" + FOLDER);
             minecraft.options.updateResourcePacks(repo);
             minecraft.reloadResourcePacks();
-            status = added ? "Angewendet: " + STYLES[style] + " " + COLORS[color]
+            status = added ? "Angewendet: " + STYLES[style]
                 : "Fehler: Pack wurde nicht gefunden";
         } catch (IOException e) {
             status = "Fehler: " + e.getMessage();
@@ -162,12 +241,122 @@ public class StyleScreen extends Screen {
         status = "Ausgeschaltet";
     }
 
-    private static void copy(String file, Path target) throws IOException {
-        try (InputStream in = StyleScreen.class.getResourceAsStream("/glints/" + file)) {
+    private static NativeImage read(String path) throws IOException {
+        try (InputStream in = StyleScreen.class.getResourceAsStream(path)) {
             if (in == null) {
-                throw new IOException("Glint fehlt: " + file);
+                throw new IOException("Datei fehlt: " + path);
             }
-            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            return NativeImage.read(in);
+        }
+    }
+
+    // Muster (grau) einfaerben: Farben laufen wellig ineinander, helle Stellen werden weisslich
+    private static int colorAt(NativeImage pattern, int x, int y) {
+        double u = 2 * Math.PI * x / pattern.getWidth();
+        double v = 2 * Math.PI * y / pattern.getHeight();
+        double t = (Math.sin(u + v + 1.3 * Math.sin(2 * u - 2 * v)) + 1) / 2;
+        double pos = t * (colors.size() - 1);
+        int a = (int) Math.min(pos, Math.max(0, colors.size() - 2));
+        int c1 = RGB[colors.get(a)];
+        int c2 = RGB[colors.get(Math.min(a + 1, colors.size() - 1))];
+        double f = Math.max(0, Math.min(1, pos - a));
+        double light = (pattern.getPixel(x, y) & 255) / 255.0;
+        double white = Math.max(0, light - 0.75) * 2.8;
+        int result = 0xFF000000;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            double c = ((c1 >> shift) & 255) * (1 - f) + ((c2 >> shift) & 255) * f;
+            c = c * (0.25 + 0.75 * light);
+            c = c + (255 - c) * white;
+            result |= ((int) Math.min(255, c)) << shift;
+        }
+        return result;
+    }
+
+    private static int[][] totemPixels() throws IOException {
+        int[][] px = new int[16][16];
+        try (NativeImage base = read("/totem/base.png"); NativeImage cap = read("/totem/hat.png")) {
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    int p = base.getPixel(x, y);
+                    int g = (p >> 8) & 255;
+                    boolean isEye = (p >>> 24) != 0 && (p & 255) > g + 20;
+                    if (isEye && eyes >= 0) {
+                        double keep = g > 150 ? 1.0 : 0.6;
+                        int c = RGB[eyes];
+                        p = 0xFF000000 | ((int) (((c >> 16) & 255) * keep) << 16)
+                            | ((int) (((c >> 8) & 255) * keep) << 8) | (int) ((c & 255) * keep);
+                    }
+                    if (hat && (cap.getPixel(x, y) >>> 24) != 0) {
+                        p = cap.getPixel(x, y);
+                    }
+                    px[y][x] = p;
+                }
+            }
+        }
+        return px;
+    }
+
+    private void buildPreviews() {
+        try {
+            for (int i = 0; i < STYLES.length; i++) {
+                previews[i] = new int[24][24];
+                try (NativeImage pattern = read("/patterns/" + STYLES[i].toLowerCase(Locale.ROOT) + ".png")) {
+                    for (int y = 0; y < 24; y++) {
+                        for (int x = 0; x < 24; x++) {
+                            previews[i][y][x] = colorAt(pattern, x * pattern.getWidth() / 24, y * pattern.getHeight() / 24);
+                        }
+                    }
+                }
+            }
+            totemPreview = totemPixels();
+        } catch (IOException e) {
+            status = "Fehler: " + e.getMessage();
+        }
+    }
+
+    private static void paint(GuiGraphics g, int[][] px, int x0, int y0, int size) {
+        if (px == null) return;
+        for (int y = 0; y < px.length; y++) {
+            for (int x = 0; x < px[y].length; x++) {
+                if ((px[y][x] >>> 24) != 0) {
+                    g.fill(x0 + x * size, y0 + y * size, x0 + (x + 1) * size, y0 + (y + 1) * size, px[y][x]);
+                }
+            }
+        }
+    }
+
+    private static Path configFile() {
+        return FabricLoader.getInstance().getConfigDir().resolve("cartigo_styles.properties");
+    }
+
+    private static void save() throws IOException {
+        Properties p = new Properties();
+        p.setProperty("style", String.valueOf(style));
+        p.setProperty("colors", String.join(",", colors.stream().map(Object::toString).toList()));
+        p.setProperty("totemOn", String.valueOf(totemOn));
+        p.setProperty("hat", String.valueOf(hat));
+        p.setProperty("eyes", String.valueOf(eyes));
+        try (var out = Files.newOutputStream(configFile())) {
+            p.store(out, "Cartigo Styles");
+        }
+    }
+
+    private static void load() {
+        if (loaded || !Files.exists(configFile())) return;
+        loaded = true;
+        try (var in = Files.newInputStream(configFile())) {
+            Properties p = new Properties();
+            p.load(in);
+            style = Math.floorMod(Integer.parseInt(p.getProperty("style", "0")), STYLES.length);
+            colors.clear();
+            for (String c : p.getProperty("colors", "0").split(",")) {
+                colors.add(Math.floorMod(Integer.parseInt(c), COLORS.length));
+            }
+            totemOn = Boolean.parseBoolean(p.getProperty("totemOn", "false"));
+            hat = Boolean.parseBoolean(p.getProperty("hat", "true"));
+            eyes = Integer.parseInt(p.getProperty("eyes", "-1"));
+        } catch (IOException | NumberFormatException e) {
+            status = "Einstellungen konnten nicht geladen werden";
         }
     }
 }

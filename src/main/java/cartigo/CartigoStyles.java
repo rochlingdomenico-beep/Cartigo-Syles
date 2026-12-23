@@ -19,7 +19,7 @@ public class CartigoStyles implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (openMenu) {
                 openMenu = false;
-                client.setScreen(new StyleScreen());
+                client.setScreen(new StyleScreen(null));
             }
         });
     }

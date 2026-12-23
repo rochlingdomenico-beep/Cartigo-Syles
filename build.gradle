@@ -1,9 +1,14 @@
 plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
 
-version = '2.0.0'
+version = '3.0.0'
 base { archivesName = 'cartigo-styles' }
 
+repositories {
+    maven { url = 'https://maven.terraformersmc.com/' }
+}
+
 dependencies {
+    modCompileOnly('com.terraformersmc:modmenu:17.0.0-beta.2') { transitive = false }
     minecraft 'com.mojang:minecraft:1.21.11'
     mappings loom.officialMojangMappings()
     modImplementation 'net.fabricmc:fabric-loader:0.18.4'
