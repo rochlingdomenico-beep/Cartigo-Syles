@@ -9,7 +9,9 @@
     "ItemEntityRendererMixin",
     "ItemEntityRenderStateMixin",
     "TotemPopMixin",
-    "NameTagMixin"
+    "NameTagMixin",
+    "ScreenEffectMixin",
+    "ItemInHandMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -38,7 +38,13 @@ public class StyleScreen extends Screen {
     private static boolean counterOn = true;
 
     public static boolean counterOn() {
+        load();
         return counterOn;
+    }
+
+    static void toggleCounter() {
+        counterOn = !counterOn;
+        saveQuietly();
     }
     private static final String[] SKIES = {"aus", "christmas", "sternennacht", "sonnenuntergang", "galaxie", "polarlicht"};
     private static final String[] SKY_NAMES = {"Aus", "Christmas", "Sterne", "Abendrot", "Galaxie", "Polarlicht"};
@@ -115,10 +121,12 @@ public class StyleScreen extends Screen {
             tile(cx - 81, cy - 6, 79, 56, "Scale: " + scaleLevel, -1, 0, false, () -> open(5));
             tile(cx + 2, cy - 6, 79, 56, "Bild: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn, () -> open(6));
             tile(cx - 164, cy + 56, 108, 24, "Totem-Counter: " + (counterOn ? "An" : "Aus"), -1, 0, counterOn,
-                () -> { counterOn = !counterOn; saveQuietly(); open(0); });
+                () -> minecraft.setScreen(new CounterScreen(this)));
             tile(cx - 54, cy + 56, 108, 24, "Anwenden", -1, 0, false, this::apply);
             tile(cx + 56, cy + 56, 108, 24, "Ausschalten", -1, 0, false, this::disable);
-            tile(cx - 50, cy + 84, 100, 20, "Fertig", -1, 0, false, this::onClose);
+            tile(cx - 110, cy + 84, 108, 20, "PvP-Settings", -1, 0, false,
+                () -> minecraft.setScreen(new PvpScreen(this)));
+            tile(cx + 2, cy + 84, 108, 20, "Fertig", -1, 0, false, this::onClose);
         } else if (page == 5) {
             String which = ItemScale.count() == 0 ? "Alle Items" : ItemScale.count() + " ausgewählt";
             tile(cx - 100, cy - 28, 200, 20, "Items wählen: " + which, -1, 0, false,
@@ -284,7 +292,7 @@ public class StyleScreen extends Screen {
         return 0;
     }
 
-    private void apply() {
+    void apply() {
         try {
             Path root = minecraft.getResourcePackDirectory().resolve(FOLDER);
             Path misc = root.resolve("assets/minecraft/textures/misc");
@@ -352,6 +360,7 @@ public class StyleScreen extends Screen {
             Files.createDirectories(effects);
             Files.writeString(effects.resolve("color.json"), filterJson(), StandardCharsets.UTF_8);
             minecraft.gameRenderer.clearPostEffect();
+            PvpSettings.writeFire(root);
             save();
 
             PackRepository repo = minecraft.getResourcePackRepository();

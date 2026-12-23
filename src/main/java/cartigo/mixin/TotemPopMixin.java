@@ -22,6 +22,6 @@ public class TotemPopMixin {
         if (!(entity instanceof Player player)) return;
         TotemCounter.tick(mc.level);
         if (packet.getEventId() == 35) TotemCounter.pop(player.getUUID());   // Totem
-        if (packet.getEventId() == 3) TotemCounter.reset(player.getUUID());   // Tod
+        if (packet.getEventId() == 3) TotemCounter.death(player.getUUID());   // Tod
     }
 }

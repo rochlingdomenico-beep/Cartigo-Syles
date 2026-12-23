@@ -18,7 +18,7 @@ public class NameTagMixin {
         if (!StyleScreen.counterOn() || !(entity instanceof Player) || cir.getReturnValue() == null) return;
         int pops = TotemCounter.count(entity.getUUID());
         if (pops > 0) {
-            cir.setReturnValue(cir.getReturnValue().copy().append(Component.literal(" §c§l-" + pops)));
+            cir.setReturnValue(cir.getReturnValue().copy().append(Component.literal(TotemCounter.label(pops))));
         }
     }
 }
