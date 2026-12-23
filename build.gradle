@@ -8,7 +8,7 @@ repositories {
 }
 
 dependencies {
-    modCompileOnly('com.terraformersmc:modmenu:19.0.0-beta.2') { transitive = false }
+    modCompileOnly('com.terraformersmc:modmenu:17.0.0-beta.2') { transitive = false }
     minecraft 'com.mojang:minecraft:1.21.11'
     mappings loom.officialMojangMappings()
     modImplementation 'net.fabricmc:fabric-loader:0.18.4'
