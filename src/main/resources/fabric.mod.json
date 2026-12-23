@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "cartigo_styles",
+  "version": "1.0.0",
+  "name": "Cartigo Styles",
+  "description": "Armor-Glint und Farbe wählen mit /cartigo",
+  "environment": "client",
+  "entrypoints": { "client": ["cartigo.CartigoStyles"] },
+  "depends": { "fabricloader": ">=0.18.0", "minecraft": "1.21.11", "fabric-api": "*", "java": ">=21" }
+}
