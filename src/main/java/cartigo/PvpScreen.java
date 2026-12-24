@@ -42,7 +42,7 @@ public class PvpScreen extends Screen {
                 changed();
             });
         }
-        tile(x, top + 189, 104, 20, "Alles normal", 0, false, () -> {
+        tile(x, top + 189, 77, 20, "Alles normal", 0, false, () -> {
             PvpSettings.fireHeight = 100;
             PvpSettings.shieldHeight = 100;
             PvpSettings.totemHeight = 100;
@@ -50,8 +50,10 @@ public class PvpScreen extends Screen {
             PvpSettings.fireColor = 0;
             changed();
         });
-        tile(x + 108, top + 189, 104, 20, "Farbe anwenden", 0, false, () -> parent.apply());
-        tile(x + 216, top + 189, 104, 20, "Zurück", 0, false, this::onClose);
+        tile(x + 81, top + 189, 77, 20, "Anwenden", 0, false, () -> parent.apply());
+        tile(x + 162, top + 189, 77, 20, "§lPartikel", 0, false,
+            () -> minecraft.setScreen(new ParticleScreen(this)));
+        tile(x + 243, top + 189, 77, 20, "Zurück", 0, false, this::onClose);
     }
 
     private void changed() {

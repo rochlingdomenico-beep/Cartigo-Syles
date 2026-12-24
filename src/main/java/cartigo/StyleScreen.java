@@ -38,7 +38,8 @@ public class StyleScreen extends Screen {
     private static int crystal = 0;
     private static int scaleLevel = 1;
     private static boolean counterOn = true;
-    private static int glintMode = 0; // 0 = Mod, 1 = Normal, 2 = gar keiner
+    private static int glintMode = 0; // 0 = Mod, 1 = Normal, 2 = gar keiner, 3 = eigener
+    private static String customGlint = "";
 
     public static boolean counterOn() {
         load();
@@ -192,13 +193,15 @@ public class StyleScreen extends Screen {
                     open(0);
                 });
             }
-            String[] modes = {"Mod-Glint", "Normal", "Kein Glint"};
+            String[] modes = {"Mod-Glint", "Normal", "Keiner"};
             for (int i = 0; i < modes.length; i++) {
                 int n = i;
-                tile(cx - 164 + i * 83, cy + 82, 79, 20, modes[i], -1, 0, i == glintMode,
+                tile(cx - 164 + i * 66, cy + 82, 63, 20, modes[i], -1, 0, i == glintMode,
                     () -> { glintMode = n; apply(); open(1); });
             }
-            tile(cx + 85, cy + 82, 79, 20, "Zurück", -1, 0, false, () -> open(0));
+            tile(cx + 34, cy + 82, 63, 20, "§lEigene", -1, 0, glintMode == 3,
+                () -> minecraft.setScreen(new GlintImportScreen(this)));
+            tile(cx + 100, cy + 82, 63, 20, "Zurück", -1, 0, false, () -> open(0));
         } else if (page == 2) {
             for (int i = 0; i < COLORS.length; i++) {
                 int n = i;
@@ -347,6 +350,15 @@ public class StyleScreen extends Screen {
             Files.deleteIfExists(misc.resolve(target + ".mcmeta"));
         }
         if (glintMode == 1) return; // Normal: nichts ersetzen
+        if (glintMode == 3) {       // eigener Glint, Farben bleiben wie im Original
+            Files.copy(GlintImportScreen.folder().resolve(customGlint + ".armor.png"), misc.resolve(targets[0]));
+            Files.copy(GlintImportScreen.folder().resolve(customGlint + ".item.png"), misc.resolve(targets[1]));
+            for (String target : targets) {
+                Files.writeString(misc.resolve(target + ".mcmeta"), "{\"texture\":{\"blur\":true}}",
+                    StandardCharsets.UTF_8);
+            }
+            return;
+        }
         if (glintMode == 2) {       // schwarz wird beim Glint unsichtbar
             try (NativeImage black = new NativeImage(64, 64, false)) {
                 for (int y = 0; y < 64; y++) {
@@ -373,6 +385,16 @@ public class StyleScreen extends Screen {
                 }
             }
         }
+    }
+
+    boolean usesCustom(String name) {
+        return glintMode == 3 && customGlint.equals(name);
+    }
+
+    void useCustom(String name) {
+        glintMode = 3;
+        customGlint = name;
+        apply();
     }
 
     void apply() {
@@ -436,7 +458,7 @@ public class StyleScreen extends Screen {
             boolean added = repo.addPack("file/" + FOLDER);
             minecraft.options.updateResourcePacks(repo);
             minecraft.reloadResourcePacks();
-            status = added ? "Angewendet: " + (glintMode == 0 ? STYLES[style] : glintMode == 1 ? "normaler Glint" : "kein Glint")
+            status = added ? "Angewendet: " + (glintMode == 0 ? STYLES[style] : glintMode == 1 ? "normaler Glint" : glintMode == 2 ? "kein Glint" : customGlint)
                 : "Fehler: Pack wurde nicht gefunden";
         } catch (IOException e) {
             status = "Fehler: " + e.getMessage();
@@ -592,6 +614,7 @@ public class StyleScreen extends Screen {
     private static void save() throws IOException {
         Properties p = new Properties();
         p.setProperty("glintMode", String.valueOf(glintMode));
+        p.setProperty("customGlint", customGlint);
         p.setProperty("style", String.valueOf(style));
         p.setProperty("colors", String.join(",", colors.stream().map(Object::toString).toList()));
         p.setProperty("totemOn", String.valueOf(totemOn));
@@ -616,7 +639,8 @@ public class StyleScreen extends Screen {
         try (var in = Files.newInputStream(configFile())) {
             Properties p = new Properties();
             p.load(in);
-            glintMode = Math.floorMod(Integer.parseInt(p.getProperty("glintMode", "0")), 3);
+            glintMode = Math.floorMod(Integer.parseInt(p.getProperty("glintMode", "0")), 4);
+            customGlint = p.getProperty("customGlint", "");
             style = Math.floorMod(Integer.parseInt(p.getProperty("style", "0")), STYLES.length);
             colors.clear();
             for (String c : p.getProperty("colors", "0").split(",")) {

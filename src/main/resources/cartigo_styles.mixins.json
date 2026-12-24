@@ -11,7 +11,8 @@
     "TotemPopMixin",
     "NameTagMixin",
     "ScreenEffectMixin",
-    "ItemInHandMixin"
+    "ItemInHandMixin",
+    "ParticleMixin"
   ],
   "injectors": {
     "defaultRequire": 1
