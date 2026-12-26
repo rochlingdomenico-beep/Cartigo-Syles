@@ -11,6 +11,9 @@ import java.util.Map;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import java.util.List;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import java.util.Properties;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.loader.api.FabricLoader;
@@ -88,7 +91,7 @@ public class StyleScreen extends Screen {
     private static final String[] TABS = {"Texturen", "Glint", "Cosmetics", "Kill-Effekte", "Anzeige", "PvP", "Extras"};
     private static final String[] ON_OFF = {"Aus", "An"};
     private static final String[] GLINT_MODES = {"Mod-Glint", "Normal", "Keiner", "Eigener"};
-    private static final int ROW = 26;
+    private static final int ROW = 36;
     private static int tab = 0;
 
     private final Screen parent;
@@ -122,11 +125,11 @@ public class StyleScreen extends Screen {
     }
 
     private int winW() {
-        return Math.min(410, width - 12);
+        return Math.min(420, width - 12);
     }
 
     private int winH() {
-        return Math.min(232, height - 8);
+        return Math.min(300, height - 6);
     }
 
     private int left() {
@@ -138,7 +141,7 @@ public class StyleScreen extends Screen {
     }
 
     private int visibleRows() {
-        return Math.max(1, (winH() - 62) / ROW);
+        return Math.max(1, (winH() - 74) / ROW);
     }
 
     private Entry add(String label) {
@@ -383,36 +386,37 @@ public class StyleScreen extends Screen {
                 tab = n;
                 scroll = 0;
                 rebuildWidgets();
-            }).bounds(l + 6, t + 33 + i * 22, 92, 20).build());
+            }).bounds(l + 6, t + 46 + i * 22, 92, 20).build());
         }
         int x = l + 104;
         int w = winW() - 122;
         for (int i = 0; i < visibleRows() && scroll + i < entries.size(); i++) {
             Entry e = entries.get(scroll + i);
-            int y = t + 33 + i * ROW;
+            int y = t + 46 + i * ROW;
             if (e.header) continue;
             if (e.open != null) {
-                button(x + w - 80, y + 3, 76, 18, e.openLabel, e.open);
+                button(x + w - 80, y + 8, 76, 18, e.openLabel, e.open);
             } else if (e.step != null) {
-                button(x + w - 140, y + 3, 16, 18, "<", () -> { e.step.accept(-1); rebuildWidgets(); });
-                button(x + w - 20, y + 3, 16, 18, ">", () -> { e.step.accept(1); rebuildWidgets(); });
+                button(x + w - 130, y + 8, 16, 18, "<", () -> { e.step.accept(-1); rebuildWidgets(); });
+                button(x + w - 20, y + 8, 16, 18, ">", () -> { e.step.accept(1); rebuildWidgets(); });
             } else if (e.swatches) {
                 for (int c = 0; c < COLORS.length; c++) {
                     int n = c;
                     addWidget(Button.builder(Component.literal(COLORS[c]), b -> {
                         toggleColor(n);
                         rebuildWidgets();
-                    }).bounds(x + w - 4 - (COLORS.length - c) * 22, y + 3, 18, 18).build());
+                    }).bounds(x + w - 4 - (COLORS.length - c) * 22, y + 8, 18, 18).build());
                 }
             }
         }
         if (entries.size() > visibleRows()) {
-            button(l + winW() - 15, t + 33, 11, 18, "▲", () -> scrollBy(-1));
-            button(l + winW() - 15, t + 33 + visibleRows() * ROW - 20, 11, 18, "▼", () -> scrollBy(1));
+            button(l + winW() - 15, t + 46, 11, 18, "▲", () -> scrollBy(-1));
+            button(l + winW() - 15, t + 46 + visibleRows() * ROW - 20, 11, 18, "▼", () -> scrollBy(1));
         }
         int by = t + winH() - 25;
         button(x, by, 90, 18, "§lAnwenden", () -> { apply(); rebuildWidgets(); });
-        button(l + winW() - 78, by, 72, 18, "Fertig", this::onClose);
+        button(l + winW() - 93, by, 72, 18, "Fertig", this::onClose);
+        button(l + winW() - 22, t + 8, 18, 18, "✕", this::onClose);
     }
 
     private void toggleColor(int n) {
@@ -437,49 +441,114 @@ public class StyleScreen extends Screen {
         return true;
     }
 
+    // Durchsichtig: die Welt bleibt scharf zu sehen, nur leicht abgedunkelt
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        if (minecraft.level == null) {
+            super.renderBackground(g, mouseX, mouseY, delta);
+        } else {
+            g.fill(0, 0, width, height, 0x30000010);
+        }
+    }
+
+    private void big(GuiGraphics g, String text, int x, int y, float scale) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(scale, scale);
+        g.drawCenteredString(font, text, 0, 0, 0xFFFFFFFF);
+        g.pose().popMatrix();
+    }
+
+    private static Item tabIcon(int i) {
+        return switch (i) {
+            case 0 -> Items.TOTEM_OF_UNDYING;
+            case 1 -> Items.ENCHANTED_BOOK;
+            case 2 -> Items.GOLDEN_HELMET;
+            case 3 -> Items.NETHERITE_SWORD;
+            case 4 -> Items.COMPASS;
+            case 5 -> Items.END_CRYSTAL;
+            default -> Items.CAKE;
+        };
+    }
+
+    // Symbol fuer Zeilen ohne eigenes Vorschaubild
+    private static Item rowIcon(String label) {
+        return switch (label) {
+            case "Art" -> Items.ENCHANTED_BOOK;
+            case "Farben" -> Items.BRUSH;
+            case "Eigene Glints" -> Items.PAINTING;
+            case "Kopf" -> Items.GOLDEN_HELMET;
+            case "Rücken" -> Items.ELYTRA;
+            case "Schulter" -> Items.BONE;
+            case "Aura" -> Items.NETHER_STAR;
+            case "Farbe" -> Items.PINK_DYE;
+            case "Mit Freunden teilen" -> Items.PLAYER_HEAD;
+            case "Anschauen" -> Items.SPYGLASS;
+            case "Effekt" -> Items.FIREWORK_ROCKET;
+            case "Auch bei Mobs" -> Items.ZOMBIE_HEAD;
+            case "Ausprobieren" -> Items.LIGHTNING_ROD;
+            case "Anzeigen", "Ort", "Größe" -> Items.COMPASS;
+            case "Farbfilter", "Sättigung", "Kontrast", "Helligkeit" -> Items.GLOWSTONE_DUST;
+            case "Himmel" -> Items.ELYTRA;
+            case "Welche Items" -> Items.CHEST;
+            case "Feuer, Schild, Totem, Partikel" -> Items.SHIELD;
+            case "Totem-Counter" -> Items.TOTEM_OF_UNDYING;
+            case "Drop Guard" -> Items.TRIPWIRE_HOOK;
+            case "Auktion" -> Items.GOLD_INGOT;
+            case "Schach und Flappy Bee" -> Items.HONEYCOMB;
+            default -> Items.BARRIER;
+        };
+    }
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         super.render(g, mouseX, mouseY, delta);
         int l = left();
         int t = top();
-        Theme.window(g, l, t, winW(), winH());
-        g.drawCenteredString(font, "§lCartigo Styles", l + winW() / 2, t + 9, 0xFFFFFFFF);
-        g.fill(l + 101, t + 30, l + 102, t + winH() - 6, 0x668FD4FF);
+        Theme.snow(g, 0, 0, width, height, 50, 0x66FFFFFF);
+        big(g, "§lCartigo Styles", l + winW() / 2, t + 6, 2.0f);
+        g.drawCenteredString(font, "§7by Cartigoo", l + winW() / 2, t + 28, 0xFFFFFFFF);
         for (int i = 0; i < TABS.length; i++) {
-            int y = t + 33 + i * 22;
+            int y = t + 46 + i * 22;
             boolean hover = mouseX >= l + 6 && mouseX < l + 98 && mouseY >= y && mouseY < y + 20;
             Theme.card(g, l + 6, y, 92, 20, hover, i == tab);
-            g.drawString(font, TABS[i], l + 14, y + 6, 0xFFFFFFFF);
+            Art.item(g, new ItemStack(tabIcon(i)), l + 17, y + 10, 0.9f);
+            g.drawString(font, TABS[i], l + 28, y + 6, 0xFFFFFFFF);
         }
         int x = l + 104;
         int w = winW() - 122;
         for (int i = 0; i < visibleRows() && scroll + i < entries.size(); i++) {
             Entry e = entries.get(scroll + i);
-            int y = t + 33 + i * ROW;
+            int y = t + 46 + i * ROW;
             if (e.header) {
-                g.drawString(font, "§b" + e.label, x + 4, y + 9, 0xFFFFFFFF);
+                g.drawString(font, "§l" + e.label, x + 4, y + ROW - 13, 0xFFFFFFFF);
                 continue;
             }
-            g.fill(x, y + 1, x + w, y + ROW - 1, 0x66103060);
-            g.fill(x, y + ROW - 1, x + w, y + ROW, 0x338FD4FF);
-            int textX = x + 6;
+            boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y + 1 && mouseY < y + ROW - 1;
+            Theme.box(g, x, y + 1, w, ROW - 2, hover ? 0x48FFFFFF : 0x28FFFFFF);
             int[][] px = e.preview == null ? null : e.preview.get();
             if (px != null) {
-                paint(g, px, x + 5, y + 4, 1);
-                textX = x + 27;
+                paint(g, px, x + 4, y + 2, 2);
+            } else if (e.preview == null) {
+                Art.item(g, new ItemStack(rowIcon(e.label)), x + 20, y + 18, 1.7f);
             }
-            g.drawString(font, e.label, textX, y + 8, 0xFFFFFFFF);
-            if (e.step != null) {
-                g.drawCenteredString(font, "§e" + e.value.get(), x + w - 72, y + 8, 0xFFFFFFFF);
+            int textX = x + 42;
+            if (e.swatches) {
+                g.drawString(font, e.label, textX, y + 14, 0xFFFFFFFF);
+            } else if (e.step != null) {
+                g.drawString(font, e.label, textX, y + 14, 0xFFFFFFFF);
+                g.drawCenteredString(font, "§e" + e.value.get(), x + w - 67, y + 13, 0xFFFFFFFF);
+            } else {
+                g.drawString(font, e.label, textX, y + 14, 0xFFFFFFFF);
             }
             if (e.swatches) {
                 for (int c = 0; c < COLORS.length; c++) {
                     int sx = x + w - 4 - (COLORS.length - c) * 22;
-                    Theme.box(g, sx, y + 3, 18, 18, RGB[c]);
+                    Theme.box(g, sx, y + 8, 18, 18, RGB[c]);
                     int number = colorNumber(RGB[c]);
                     if (number > 0) {
-                        Theme.outline(g, sx - 1, y + 2, 20, 20, 0xFFFFFFFF);
-                        g.drawCenteredString(font, String.valueOf(number), sx + 9, y + 8, 0xFF000000);
+                        Theme.outline(g, sx - 1, y + 7, 20, 20, 0xFFFFFFFF);
+                        g.drawCenteredString(font, String.valueOf(number), sx + 9, y + 13, 0xFF000000);
                     }
                 }
             }
@@ -489,7 +558,7 @@ public class StyleScreen extends Screen {
             Theme.card(g, tile.x, tile.y, tile.w, tile.h, hover, false);
             g.drawCenteredString(font, tile.label, tile.x + tile.w / 2, tile.y + (tile.h - 8) / 2, 0xFFFFFFFF);
         }
-        g.drawCenteredString(font, status, l + 104 + (winW() - 104) / 2 + 6, t + winH() - 20, 0xFF7CFF7C);
+        g.drawCenteredString(font, status, l + winW() / 2 + 6, t + winH() - 36, 0xFF7CFF7C);
     }
 
     private static int colorNumber(int rgb) {
