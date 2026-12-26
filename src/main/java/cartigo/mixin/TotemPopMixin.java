@@ -19,6 +19,7 @@ public class TotemPopMixin {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Entity entity = packet.getEntity(mc.level);
+        if (entity != null && packet.getEventId() == 3) cartigo.KillEffects.death(entity);
         if (!(entity instanceof Player player)) return;
         TotemCounter.tick(mc.level);
         if (packet.getEventId() == 35) TotemCounter.pop(player.getUUID());   // Totem

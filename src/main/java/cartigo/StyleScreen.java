@@ -116,21 +116,25 @@ public class StyleScreen extends Screen {
         buildPreviews();
         if (page == 0) {
             // oben gross: das Wichtigste
-            tile(cx - 162, cy - 70, 106, 62, "§lPvP-Settings", -10, 0, false,
+            tile(cx - 164, cy - 70, 106, 52, "§lPvP-Settings", -10, 0, false,
                 () -> minecraft.setScreen(new PvpScreen(this)));
-            tile(cx - 53, cy - 70, 106, 62, "§lTotem-Counter", -11, 0, counterOn,
+            tile(cx - 53, cy - 70, 106, 52, "§lTotem-Counter", -11, 0, counterOn,
                 () -> minecraft.setScreen(new CounterScreen(this)));
-            tile(cx + 56, cy - 70, 106, 62, "§lAuktion", -12, 0, Auction.state == Auction.State.RUNNING,
+            tile(cx + 58, cy - 70, 106, 52, "§lAuktion", -12, 0, Auction.state == Auction.State.RUNNING,
                 () -> minecraft.setScreen(new AuctionScreen(this)));
-            // darunter klein: das Aussehen
-            small(0, "Glints", -13, () -> open(1));
-            small(1, "Farben", -14, () -> open(2));
-            small(2, "Totem", -15, () -> open(3));
-            small(3, "Crystals", -16, () -> open(4));
-            small(4, "Himmel", -17, () -> open(7));
-            small(5, "Drop Guard", -4, () -> minecraft.setScreen(new DropGuardScreen(this)));
-            small(6, "Scale: " + scaleLevel, -18, () -> open(5));
-            small(7, "Bild", -19, () -> open(6));
+            // darunter klein: Neues und Aussehen
+            small(0, "Kill-FX", -20, () -> minecraft.setScreen(ExtraMenus.kills(this)));
+            small(1, "Cosmetics", -21, () -> minecraft.setScreen(ExtraMenus.cosmetics(this)));
+            small(2, "Keyboard", -22, () -> minecraft.setScreen(ExtraMenus.keys(this)));
+            small(3, "Items", -23, () -> minecraft.setScreen(ExtraMenus.items(this)));
+            small(4, "Glints", -13, () -> open(1));
+            small(5, "Farben", -14, () -> open(2));
+            small(6, "Totem", -15, () -> open(3));
+            small(7, "Crystals", -16, () -> open(4));
+            small(8, "Himmel", -17, () -> open(7));
+            small(9, "Drop Guard", -4, () -> minecraft.setScreen(new DropGuardScreen(this)));
+            small(10, "Scale: " + scaleLevel, -18, () -> open(5));
+            small(11, "Bild", -19, () -> open(6));
             tile(cx - 164, cy + 84, 79, 20, "Anwenden", -1, 0, false, this::apply);
             tile(cx - 81, cy + 84, 79, 20, "Ausschalten", -1, 0, false, this::disable);
             tile(cx + 2, cy + 84, 79, 20, "§lMinigames", -1, 0, false,
@@ -248,12 +252,16 @@ public class StyleScreen extends Screen {
             case -16 -> Items.END_CRYSTAL;
             case -17 -> Items.ENDER_EYE;
             case -18 -> Items.DIAMOND_SWORD;
+            case -20 -> Items.TRIDENT;
+            case -21 -> Items.FEATHER;
+            case -22 -> Items.COMPARATOR;
+            case -23 -> Items.GOLDEN_APPLE;
             default -> Items.PAINTING;
         });
     }
 
     private void small(int i, String label, int icon, Runnable run) {
-        tile(width / 2 - 164 + (i % 4) * 83, height / 2 - 2 + (i / 4) * 41, 79, 38, label, icon, 0, false, run);
+        tile(width / 2 - 167 + (i % 4) * 84, height / 2 - 14 + (i / 4) * 32, 82, 29, label, icon, 0, false, run);
     }
 
     // Unsichtbar darunter liegt ein normaler Button, darueber wird die Box gemalt
@@ -282,13 +290,13 @@ public class StyleScreen extends Screen {
         for (Tile t : tiles) {
             boolean hover = mouseX >= t.x && mouseX < t.x + t.w && mouseY >= t.y && mouseY < t.y + t.h;
             Theme.card(g, t.x, t.y, t.w, t.h, hover, t.selected);
-            boolean smallCard = page == 0 && t.h == 38;
+            boolean smallCard = page == 0 && t.h == 29;
             if (t.styleIcon <= -100) {
                 Art.item(g, sample, t.x + t.w / 2.0F, t.y + 12, 0.45F + (-100 - t.styleIcon) * 0.13F);
             } else if (t.styleIcon <= -10) {
-                Art.item(g, icon(t.styleIcon), t.x + t.w / 2.0F, t.y + (smallCard ? 14 : 27), smallCard ? 1.25F : 2.5F);
+                Art.item(g, icon(t.styleIcon), smallCard ? t.x + 12 : t.x + t.w / 2.0F, t.y + (smallCard ? 15 : 22), smallCard ? 1.0F : 2.0F);
             } else if (smallCard && t.styleIcon == -4) {
-                DropGuard.drawLock(g, t.x + t.w / 2 - 5, t.y + 5, 2);
+                DropGuard.drawLock(g, t.x + 7, t.y + 8, 2);
             } else if (t.styleIcon >= 200) {
                 paint(g, skyPreviews[t.styleIcon - 200], t.x + (t.w - 48) / 2, t.y + 6, 2);
             } else if (t.styleIcon >= 100) {
@@ -311,7 +319,11 @@ public class StyleScreen extends Screen {
                 }
             }
             int textY = t.styleIcon != -1 || t.swatch != 0 ? t.y + t.h - 13 : t.y + (t.h - 8) / 2;
-            g.drawCenteredString(font, t.label, t.x + t.w / 2, textY, 0xFFFFFFFF);
+            if (smallCard) {
+                g.drawCenteredString(font, t.label, t.x + 22 + (t.w - 22) / 2, t.y + 11, 0xFFFFFFFF);
+            } else {
+                g.drawCenteredString(font, t.label, t.x + t.w / 2, textY, 0xFFFFFFFF);
+            }
         }
         if (page == 6) {
             Art.scene(g, cx - 154, cy - 72, 150, 63, 3, 100, 100, 100);
@@ -450,6 +462,7 @@ public class StyleScreen extends Screen {
             Files.writeString(effects.resolve("color.json"), filterJson(), StandardCharsets.UTF_8);
             minecraft.gameRenderer.clearPostEffect();
             PvpSettings.writeFire(root);
+            ItemLooks.write(root);
             save();
 
             PackRepository repo = minecraft.getResourcePackRepository();
