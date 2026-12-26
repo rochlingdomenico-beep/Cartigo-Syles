@@ -1,0 +1,7 @@
+Texturen in diesem Ordner (unveraendert uebernommen):
+
+faithful/  Faithful 32x (Java), https://faithfulpack.net  -  Faithful License, siehe faithful/LICENSE.txt
+           und https://faithfulpack.net/license
+
+pp/        Pixel Perfection von XSSheep, Community Edition (https://github.com/Athemis/PixelPerfectionCE)
+           CC BY-SA 4.0, siehe pp/LICENSE.md

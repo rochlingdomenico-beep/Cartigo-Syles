@@ -6,6 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 import java.util.List;
 import java.util.Properties;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -53,8 +57,6 @@ public class StyleScreen extends Screen {
     private static final String[] SKIES = {"aus", "christmas", "sternennacht", "sonnenuntergang", "galaxie", "polarlicht"};
     private static final String[] SKY_NAMES = {"Aus", "Christmas", "Sterne", "Abendrot", "Galaxie", "Polarlicht"};
     private static int skyChoice = 0;
-    private final int[][][] skyPreviews = new int[SKIES.length][][];
-    private float shownScale = 1.0F;
     private static boolean filterOn = false;
     private static int saturation = 130; // Prozent
     private static int contrast = 110;
@@ -78,24 +80,35 @@ public class StyleScreen extends Screen {
         }
     }
 
-    // ein Regler: Name, Wert, Minus und Plus
-    private void slider(int y, String name, int value, java.util.function.IntConsumer set) {
-        int cx = width / 2;
-        tile(cx - 154, y, 40, 22, "-", -1, 0, false, () -> { set.accept(Math.max(50, value - 10)); filterOn = true; open(6); });
-        tile(cx - 110, y, 220, 22, name + ": " + value + "%", -1, 0, false, () -> {});
-        tile(cx + 114, y, 40, 22, "+", -1, 0, false, () -> { set.accept(Math.min(200, value + 10)); filterOn = true; open(6); });
-    }
-    private final int[][][] crystalPreviews = new int[CRYSTALS.length][][];
     private static boolean loaded = false;
     private static String status = "";
 
-    private final Screen parent;
-    private int page = 0; // 0 = Start, 1 = Glints, 2 = Farben, 3 = Totem
-    private final List<Tile> tiles = new ArrayList<>();
-    private final int[][][] previews = new int[STYLES.length][][];
-    private int[][] totemPreview;
+    private static final String[] PACK_DIR = {"", "faithful", "pp"};
+    private static final String[] PACK_NAMES = {"", "Faithful 32x", "Pixel Perfection"};
+    private static final String[] TABS = {"Texturen", "Glint", "Cosmetics", "Kill-Effekte", "Anzeige", "PvP", "Extras"};
+    private static final String[] ON_OFF = {"Aus", "An"};
+    private static final String[] GLINT_MODES = {"Mod-Glint", "Normal", "Keiner", "Eigener"};
+    private static final int ROW = 26;
+    private static int tab = 0;
 
-    private record Tile(int x, int y, int w, int h, String label, int styleIcon, int swatch, boolean selected) {}
+    private final Screen parent;
+    private int scroll = 0;
+    private final List<Entry> entries = new ArrayList<>();
+    private final Map<String, int[][]> thumbs = new HashMap<>();
+    private int[][] totemPreview;
+    private final int[][][] previews = new int[STYLES.length][][];
+
+    // eine Zeile im rechten Bereich
+    private static final class Entry {
+        String label = "";
+        Supplier<String> value;
+        IntConsumer step;      // -1 = zurueck, +1 = weiter
+        Runnable open;         // Knopf statt Pfeile
+        String openLabel = "Öffnen";
+        Supplier<int[][]> preview;
+        boolean swatches;
+        boolean header;
+    }
 
     public StyleScreen(Screen parent) {
         super(Component.literal("Cartigo Styles"));
@@ -108,244 +121,375 @@ public class StyleScreen extends Screen {
         minecraft.setScreen(parent);
     }
 
-    @Override
-    protected void init() {
-        tiles.clear();
-        int cx = width / 2;
-        int cy = height / 2;
-        buildPreviews();
-        if (page == 0) {
-            // oben gross: das Wichtigste
-            tile(cx - 164, cy - 70, 106, 52, "§lPvP-Settings", -10, 0, false,
-                () -> minecraft.setScreen(new PvpScreen(this)));
-            tile(cx - 53, cy - 70, 106, 52, "§lTotem-Counter", -11, 0, counterOn,
-                () -> minecraft.setScreen(new CounterScreen(this)));
-            tile(cx + 58, cy - 70, 106, 52, "§lAuktion", -12, 0, Auction.state == Auction.State.RUNNING,
-                () -> minecraft.setScreen(new AuctionScreen(this)));
-            // darunter klein: Neues und Aussehen
-            small(0, "Kill-FX", -20, () -> minecraft.setScreen(ExtraMenus.kills(this)));
-            small(1, "Cosmetics", -21, () -> minecraft.setScreen(ExtraMenus.cosmetics(this)));
-            small(2, "Keyboard", -22, () -> minecraft.setScreen(ExtraMenus.keys(this)));
-            small(3, "Items", -23, () -> minecraft.setScreen(ExtraMenus.items(this)));
-            small(4, "Glints", -13, () -> open(1));
-            small(5, "Farben", -14, () -> open(2));
-            small(6, "Totem", -15, () -> open(3));
-            small(7, "Crystals", -16, () -> open(4));
-            small(8, "Himmel", -17, () -> open(7));
-            small(9, "Drop Guard", -4, () -> minecraft.setScreen(new DropGuardScreen(this)));
-            small(10, "Scale: " + scaleLevel, -18, () -> open(5));
-            small(11, "Bild", -19, () -> open(6));
-            tile(cx - 164, cy + 84, 79, 20, "Anwenden", -1, 0, false, this::apply);
-            tile(cx - 81, cy + 84, 79, 20, "Ausschalten", -1, 0, false, this::disable);
-            tile(cx + 2, cy + 84, 79, 20, "§lMinigames", -1, 0, false,
-                () -> minecraft.setScreen(new MinigamesScreen(this)));
-            tile(cx + 85, cy + 84, 79, 20, "Fertig", -1, 0, false, this::onClose);
-        } else if (page == 5) {
-            String which = ItemScale.count() == 0 ? "Alle Items" : ItemScale.count() + " ausgewählt";
-            tile(cx - 100, cy - 28, 200, 20, "Items wählen: " + which, -1, 0, false,
-                () -> minecraft.setScreen(new ItemScaleScreen(this)));
-            status = "1 = normal, 5 = ganz groß (nur Items am Boden)";
-            for (int i = 1; i <= 5; i++) {
-                int n = i;
-                tile(cx - 154 + (i - 1) * 63, cy - 66, 56, 34, String.valueOf(i), -100 - i, 0, i == scaleLevel,
-                    () -> { scaleLevel = n; saveQuietly(); open(5); });
-            }
-            tile(cx - 50, cy + 84, 100, 20, "Zurück", -1, 0, false, () -> open(0));
-        } else if (page == 7) {
-            status = "Danach Anwenden. Braucht eine Himmel-Mod.";
-            for (int i = 0; i < SKIES.length; i++) {
-                int n = i;
-                tile(cx - 154 + (i % 3) * 104, cy - 60 + (i / 3) * 64, 100, 60, SKY_NAMES[i],
-                    i == 0 ? -1 : 200 + i, 0, i == skyChoice, () -> { skyChoice = n; saveQuietly(); open(7); });
-            }
-            tile(cx - 104, cy + 82, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
-            tile(cx + 4, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
-        } else if (page == 6) {
-            status = "Danach auf Anwenden klicken";
-            slider(cy - 6, "Sättigung", saturation, v -> saturation = v);
-            slider(cy + 18, "Kontrast", contrast, v -> contrast = v);
-            slider(cy + 42, "Helligkeit", brightness, v -> brightness = v);
-            tile(cx - 154, cy + 66, 100, 18, "Wie im Video", -1, 0, false,
-                () -> { saturation = 150; contrast = 120; brightness = 110; filterOn = true; open(6); });
-            tile(cx - 50, cy + 66, 100, 18, "Normal", -1, 0, false,
-                () -> { saturation = 100; contrast = 100; brightness = 100; open(6); });
-            tile(cx + 54, cy + 66, 100, 18, "Filter: " + (filterOn ? "An" : "Aus"), -1, 0, filterOn,
-                () -> { filterOn = !filterOn; open(6); });
-            tile(cx - 104, cy + 88, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
-            tile(cx + 4, cy + 88, 100, 20, "Zurück", -1, 0, false, () -> open(0));
-        } else if (page == 4) {
-            for (int i = 0; i < CRYSTALS.length; i++) {
-                int n = i;
-                String[] part = CRYSTALS[i].split("_");
-                String label = part.length == 2 ? part[0] : CRYSTALS[i].equals("aus") ? "Aus" : "Illumi";
-                if (part.length == 2 && part[1].equals("voll")) label = label + " V";
-                tile(cx - 167 + (i % 6) * 56, cy - 66 + (i / 6) * 49, 54, 47, label,
-                    i == 0 ? -1 : 100 + i, 0, i == crystal, () -> { crystal = n; apply(); open(4); });
-            }
-            tile(cx - 50, cy + 84, 100, 20, "Zurück", -1, 0, false, () -> open(0));
-        } else if (page == 1) {
-            for (int i = 0; i < STYLES.length; i++) {
-                int n = i;
-                tile(cx - 154 + (i % 3) * 104, cy - 58 + (i / 3) * 66, 100, 62, STYLES[i], i, 0, glintMode == 0 && i == style, () -> {
-                    style = n;
-                    glintMode = 0;
-                    if (STYLES[n].equals("TikTok")) { // Pink wie im Video
-                        colors.clear();
-                        colors.add(4);
-                    }
-                    apply();
-                    open(0);
-                });
-            }
-            String[] modes = {"Mod-Glint", "Normal", "Keiner"};
-            for (int i = 0; i < modes.length; i++) {
-                int n = i;
-                tile(cx - 164 + i * 66, cy + 82, 63, 20, modes[i], -1, 0, i == glintMode,
-                    () -> { glintMode = n; apply(); open(1); });
-            }
-            tile(cx + 34, cy + 82, 63, 20, "§lEigene", -1, 0, glintMode == 3,
-                () -> minecraft.setScreen(new GlintImportScreen(this)));
-            tile(cx + 100, cy + 82, 63, 20, "Zurück", -1, 0, false, () -> open(0));
-        } else if (page == 2) {
-            for (int i = 0; i < COLORS.length; i++) {
-                int n = i;
-                tile(cx - 154 + (i % 4) * 78, cy - 58 + (i / 4) * 60, 74, 56, COLORS[i], -1, RGB[i],
-                    colors.contains(i), () -> {
-                        if (colors.contains(n)) {
-                            if (colors.size() > 1) colors.remove(Integer.valueOf(n));
-                        } else {
-                            if (colors.size() == 3) colors.remove(0);
-                            colors.add(n);
-                        }
-                        open(2);
-                    });
-            }
-            status = "1 bis 3 Farben anklicken, dann Anwenden";
-            tile(cx - 104, cy + 82, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
-            tile(cx + 4, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
+    private int winW() {
+        return Math.min(410, width - 12);
+    }
+
+    private int winH() {
+        return Math.min(232, height - 8);
+    }
+
+    private int left() {
+        return (width - winW()) / 2;
+    }
+
+    private int top() {
+        return (height - winH()) / 2;
+    }
+
+    private int visibleRows() {
+        return Math.max(1, (winH() - 62) / ROW);
+    }
+
+    private Entry add(String label) {
+        Entry e = new Entry();
+        e.label = label;
+        entries.add(e);
+        return e;
+    }
+
+    private void header(String text) {
+        add(text).header = true;
+    }
+
+    private Entry choice(String label, Supplier<String> value, IntConsumer step) {
+        Entry e = add(label);
+        e.value = value;
+        e.step = step;
+        return e;
+    }
+
+    private void action(String label, String button, Runnable run) {
+        Entry e = add(label);
+        e.open = run;
+        e.openLabel = button;
+    }
+
+    private Entry extra(String label, String key, String[] values) {
+        return choice(label, () -> values[Extra.get(key, values.length)],
+            d -> Extra.set(key, Math.floorMod(Extra.get(key, values.length) + d, values.length)));
+    }
+
+    // Aenderung an Texturen: merken und auf Anwenden hinweisen
+    private void changed() {
+        saveQuietly();
+        status = "Jetzt auf Anwenden klicken";
+    }
+
+    private int totemChoice() {
+        int pack = Extra.get("totemPack", 3);
+        return pack > 0 ? pack + 1 : totemOn ? 1 : 0;
+    }
+
+    private void setTotem(int choice) {
+        totemOn = choice == 1;
+        Extra.set("totemPack", choice >= 2 ? choice - 1 : 0);
+        changed();
+    }
+
+    private String crystalName(int i) {
+        if (i >= CRYSTALS.length) return PACK_NAMES[i - CRYSTALS.length + 1];
+        String name = CRYSTALS[i].replace('_', ' ');
+        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    }
+
+    private int crystalChoice() {
+        int pack = Extra.get("crystalPack", 3);
+        return pack > 0 ? CRYSTALS.length + pack - 1 : crystal;
+    }
+
+    private void setCrystal(int choice) {
+        if (choice >= CRYSTALS.length) {
+            Extra.set("crystalPack", choice - CRYSTALS.length + 1);
         } else {
-            tile(cx - 154, cy - 58, 100, 70, "Vorschau", -2, 0, false, () -> {});
-            tile(cx - 50, cy - 58, 204, 33, "Eigenes Totem: " + (totemOn ? "An" : "Aus"), -1, 0, totemOn,
-                () -> { totemOn = !totemOn; open(3); });
-            tile(cx - 50, cy - 21, 204, 33, "Weihnachtsmütze: " + (hat ? "An" : "Aus"), -1, 0, hat,
-                () -> { hat = !hat; totemOn = true; open(3); });
-            for (int i = -1; i < COLORS.length; i++) {
-                int n = i;
-                int k = i + 1;
-                tile(cx - 154 + (k % 4) * 78, cy + 18 + (k / 4) * 30, 74, 26, i < 0 ? "Normal" : COLORS[i], -1, 0,
-                    eyes == i, () -> { eyes = n; totemOn = true; open(3); });
+            Extra.set("crystalPack", 0);
+            crystal = choice;
+        }
+        changed();
+    }
+
+    private int[][] crystalThumb() {
+        int i = crystalChoice();
+        if (i == 0) return thumb("vanilla-crystal", "/assets/minecraft/textures/item/end_crystal.png");
+        if (i >= CRYSTALS.length) {
+            return thumb("pack-crystal" + i, "/public/" + PACK_DIR[i - CRYSTALS.length + 1] + "/item/end_crystal.png");
+        }
+        return thumb("crystal" + i, "/crystals/" + CRYSTALS[i] + "_item.png");
+    }
+
+    private int[][] totemThumb() {
+        int i = totemChoice();
+        if (i == 1) {
+            if (totemPreview == null) {
+                try {
+                    totemPreview = totemPixels();
+                } catch (IOException e) {
+                    totemPreview = new int[16][16];
+                }
             }
-            status = "Farbe = Augenfarbe";
-            tile(cx - 104, cy + 82, 100, 20, "Anwenden", -1, 0, false, () -> { apply(); open(0); });
-            tile(cx + 4, cy + 82, 100, 20, "Zurück", -1, 0, false, () -> open(0));
+            return totemPreview;
+        }
+        if (i == 0) return thumb("vanilla-totem", "/assets/minecraft/textures/item/totem_of_undying.png");
+        return thumb("pack-totem" + i, "/public/" + PACK_DIR[i - 1] + "/item/totem_of_undying.png");
+    }
+
+    private int[][] thumb(String key, String path) {
+        return thumbs.computeIfAbsent(key, k -> ItemLooks.thumb(path.startsWith("/assets/")
+            ? net.minecraft.client.Minecraft.class.getResourceAsStream(path)
+            : StyleScreen.class.getResourceAsStream(path)));
+    }
+
+    private void buildEntries() {
+        entries.clear();
+        if (tab == 0) {
+            header("Items und Blöcke");
+            choice("Totem", () -> new String[] {"Normal", "Cartigo", "Faithful 32x", "Pixel Perfection"}[totemChoice()],
+                d -> setTotem(Math.floorMod(totemChoice() + d, 4))).preview = this::totemThumb;
+            choice("Totem-Augen", () -> eyes < 0 ? "Normal" : COLORS[eyes], d -> {
+                eyes = Math.floorMod(eyes + 1 + d, COLORS.length + 1) - 1;
+                totemPreview = null;
+                setTotem(1);
+            });
+            choice("Totem-Mütze", () -> hat ? "An" : "Aus", d -> {
+                hat = !hat;
+                totemPreview = null;
+                setTotem(1);
+            });
+            int crystals = CRYSTALS.length + 2;
+            choice("Crystal", () -> crystalName(crystalChoice()),
+                d -> setCrystal(Math.floorMod(crystalChoice() + d, crystals))).preview = this::crystalThumb;
+            for (int i = 0; i < ItemLooks.ITEMS.length; i++) {
+                int n = i;
+                int count = ItemLooks.STYLES.length;
+                choice(ItemLooks.ITEMS[n], () -> ItemLooks.STYLES[Extra.get(ItemLooks.KEYS[n], count)], d -> {
+                    Extra.set(ItemLooks.KEYS[n], Math.floorMod(Extra.get(ItemLooks.KEYS[n], count) + d, count));
+                    changed();
+                }).preview = () -> ItemLooks.preview(n);
+            }
+            header("Faithful: faithfulpack.net");
+            header("Pixel Perfection: XSSheep, CC BY-SA 4.0");
+        } else if (tab == 1) {
+            header("Glint auf Rüstung und Items");
+            choice("Art", () -> GLINT_MODES[glintMode], d -> {
+                glintMode = Math.floorMod(glintMode + d, customGlint.isEmpty() ? 3 : 4);
+                changed();
+            });
+            choice("Muster", () -> STYLES[style], d -> {
+                style = Math.floorMod(style + d, STYLES.length);
+                glintMode = 0;
+                changed();
+            }).preview = () -> small(previews[style]);
+            add("Farben").swatches = true;
+            header("Bis zu 3 Farben gleichzeitig anklicken");
+            action("Eigene Glints", "Öffnen", () -> minecraft.setScreen(new GlintImportScreen(this)));
+        } else if (tab == 2) {
+            header("Sichtbar in der Ansicht von außen (F5)");
+            extra("Kopf", "cosHead", Cosmetics.HEAD);
+            extra("Rücken", "cosBack", Cosmetics.BACK);
+            extra("Schulter", "cosPet", Cosmetics.PET);
+            extra("Aura", "cosAura", Cosmetics.AURA);
+            extra("Farbe", "cosColor", Cosmetics.COLORS);
+            extra("Mit Freunden teilen", "share", ON_OFF);
+            header("Teilen sendet UUID + Auswahl an ntfy.sh");
+            action("Anschauen", "F5-Ansicht", () -> {
+                minecraft.setScreen(null);
+                minecraft.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            });
+        } else if (tab == 3) {
+            header("Wenn du jemanden killst");
+            extra("Effekt", "killFx", KillEffects.NAMES);
+            extra("Auch bei Mobs", "killMobs", ON_OFF);
+            action("Ausprobieren", "Testen", () -> {
+                minecraft.setScreen(null);
+                KillEffects.test();
+            });
+        } else if (tab == 4) {
+            header("Tasten-Anzeige");
+            extra("Anzeigen", "keys", ON_OFF);
+            extra("Ort", "keysPos", Keystrokes.POS);
+            extra("Größe", "keysSize", Keystrokes.SIZE);
+            extra("Farbe", "keysColor", Keystrokes.COLOR);
+            header("Bildfarben (danach Anwenden)");
+            choice("Farbfilter", () -> filterOn ? "An" : "Aus", d -> {
+                filterOn = !filterOn;
+                changed();
+            });
+            choice("Sättigung", () -> saturation + "%", d -> {
+                saturation = Math.max(50, Math.min(200, saturation + d * 10));
+                filterOn = true;
+                changed();
+            });
+            choice("Kontrast", () -> contrast + "%", d -> {
+                contrast = Math.max(50, Math.min(200, contrast + d * 10));
+                filterOn = true;
+                changed();
+            });
+            choice("Helligkeit", () -> brightness + "%", d -> {
+                brightness = Math.max(50, Math.min(200, brightness + d * 10));
+                filterOn = true;
+                changed();
+            });
+            header("Himmel (braucht Nuit + Nuit Interop)");
+            choice("Himmel", () -> SKY_NAMES[skyChoice], d -> {
+                skyChoice = Math.floorMod(skyChoice + d, SKIES.length);
+                changed();
+            });
+            header("Items am Boden");
+            choice("Größe", () -> String.valueOf(scaleLevel), d -> {
+                scaleLevel = Math.max(1, Math.min(5, scaleLevel + d));
+                saveQuietly();
+            });
+            action("Welche Items", "Wählen", () -> minecraft.setScreen(new ItemScaleScreen(this)));
+        } else if (tab == 5) {
+            action("Feuer, Schild, Totem, Partikel", "Öffnen", () -> minecraft.setScreen(new PvpScreen(this)));
+            action("Totem-Counter", "Öffnen", () -> minecraft.setScreen(new CounterScreen(this)));
+            action("Drop Guard", "Öffnen", () -> minecraft.setScreen(new DropGuardScreen(this)));
+            action("Auktion", "Öffnen", () -> minecraft.setScreen(new AuctionScreen(this)));
+        } else {
+            action("Schach und Flappy Bee", "Spielen", () -> minecraft.setScreen(new MinigamesScreen(this)));
+            action("Alle Texturen ausschalten", "Aus", this::disable);
         }
     }
 
-    private static ItemStack icon(int code) {
-        return new ItemStack(switch (code) {
-            case -10 -> Items.SHIELD;
-            case -11 -> Items.TOTEM_OF_UNDYING;
-            case -12 -> Items.GOLD_INGOT;
-            case -13 -> Items.ENCHANTED_BOOK;
-            case -14 -> Items.PURPLE_DYE;
-            case -15 -> Items.TOTEM_OF_UNDYING;
-            case -16 -> Items.END_CRYSTAL;
-            case -17 -> Items.ENDER_EYE;
-            case -18 -> Items.DIAMOND_SWORD;
-            case -20 -> Items.TRIDENT;
-            case -21 -> Items.FEATHER;
-            case -22 -> Items.COMPARATOR;
-            case -23 -> Items.GOLDEN_APPLE;
-            default -> Items.PAINTING;
-        });
+    private static int[][] small(int[][] big) {
+        if (big == null) return null;
+        int[][] px = new int[16][16];
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) px[y][x] = big[y * big.length / 16][x * big.length / 16];
+        }
+        return px;
     }
 
-    private void small(int i, String label, int icon, Runnable run) {
-        tile(width / 2 - 167 + (i % 4) * 84, height / 2 - 14 + (i / 4) * 32, 82, 29, label, icon, 0, false, run);
-    }
+    private record Tile(int x, int y, int w, int h, String label) {}
 
-    // Unsichtbar darunter liegt ein normaler Button, darueber wird die Box gemalt
-    private void tile(int x, int y, int w, int h, String label, int icon, int swatch, boolean selected, Runnable run) {
+    private final List<Tile> tiles = new ArrayList<>();
+
+    private void button(int x, int y, int w, int h, String label, Runnable run) {
         addWidget(Button.builder(Component.literal(label), b -> run.run()).bounds(x, y, w, h).build());
-        tiles.add(new Tile(x, y, w, h, label, icon, swatch, selected));
+        tiles.add(new Tile(x, y, w, h, label));
     }
 
-    private void open(int next) {
-        if (next == 0 && !status.startsWith("Angewendet") && !status.startsWith("Fehler")) status = "";
-        page = next;
+    @Override
+    protected void init() {
+        tiles.clear();
+        buildPreviews();
+        buildEntries();
+        scroll = Math.max(0, Math.min(scroll, entries.size() - visibleRows()));
+        int l = left();
+        int t = top();
+        for (int i = 0; i < TABS.length; i++) {
+            int n = i;
+            addWidget(Button.builder(Component.literal(TABS[i]), b -> {
+                tab = n;
+                scroll = 0;
+                rebuildWidgets();
+            }).bounds(l + 6, t + 33 + i * 22, 92, 20).build());
+        }
+        int x = l + 104;
+        int w = winW() - 122;
+        for (int i = 0; i < visibleRows() && scroll + i < entries.size(); i++) {
+            Entry e = entries.get(scroll + i);
+            int y = t + 33 + i * ROW;
+            if (e.header) continue;
+            if (e.open != null) {
+                button(x + w - 80, y + 3, 76, 18, e.openLabel, e.open);
+            } else if (e.step != null) {
+                button(x + w - 140, y + 3, 16, 18, "<", () -> { e.step.accept(-1); rebuildWidgets(); });
+                button(x + w - 20, y + 3, 16, 18, ">", () -> { e.step.accept(1); rebuildWidgets(); });
+            } else if (e.swatches) {
+                for (int c = 0; c < COLORS.length; c++) {
+                    int n = c;
+                    addWidget(Button.builder(Component.literal(COLORS[c]), b -> {
+                        toggleColor(n);
+                        rebuildWidgets();
+                    }).bounds(x + w - 4 - (COLORS.length - c) * 22, y + 3, 18, 18).build());
+                }
+            }
+        }
+        if (entries.size() > visibleRows()) {
+            button(l + winW() - 15, t + 33, 11, 18, "▲", () -> scrollBy(-1));
+            button(l + winW() - 15, t + 33 + visibleRows() * ROW - 20, 11, 18, "▼", () -> scrollBy(1));
+        }
+        int by = t + winH() - 25;
+        button(x, by, 90, 18, "§lAnwenden", () -> { apply(); rebuildWidgets(); });
+        button(l + winW() - 78, by, 72, 18, "Fertig", this::onClose);
+    }
+
+    private void toggleColor(int n) {
+        if (colors.contains(n)) {
+            if (colors.size() > 1) colors.remove(Integer.valueOf(n));
+        } else {
+            if (colors.size() == 3) colors.remove(0);
+            colors.add(n);
+        }
+        glintMode = 0;
+        changed();
+    }
+
+    private void scrollBy(int rows) {
+        scroll = Math.max(0, Math.min(scroll + rows, entries.size() - visibleRows()));
         rebuildWidgets();
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double amountX, double amountY) {
+        if (amountY != 0) scrollBy(amountY > 0 ? -1 : 1);
+        return true;
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         super.render(g, mouseX, mouseY, delta);
-        int cx = width / 2;
-        int cy = height / 2;
-        int left = cx - 170;
-        int top = cy - 100;
-        Theme.window(g, left, top, 340, 214);
-        g.drawCenteredString(font, "§lCartigo Styles", cx, top + 9, 0xFFFFFFFF);
-
-        ItemStack sample = page == 5 ? ItemScale.preview() : ItemStack.EMPTY;
-        for (Tile t : tiles) {
-            boolean hover = mouseX >= t.x && mouseX < t.x + t.w && mouseY >= t.y && mouseY < t.y + t.h;
-            Theme.card(g, t.x, t.y, t.w, t.h, hover, t.selected);
-            boolean smallCard = page == 0 && t.h == 29;
-            if (t.styleIcon <= -100) {
-                Art.item(g, sample, t.x + t.w / 2.0F, t.y + 12, 0.45F + (-100 - t.styleIcon) * 0.13F);
-            } else if (t.styleIcon <= -10) {
-                Art.item(g, icon(t.styleIcon), smallCard ? t.x + 12 : t.x + t.w / 2.0F, t.y + (smallCard ? 15 : 22), smallCard ? 1.0F : 2.0F);
-            } else if (smallCard && t.styleIcon == -4) {
-                DropGuard.drawLock(g, t.x + 7, t.y + 8, 2);
-            } else if (t.styleIcon >= 200) {
-                paint(g, skyPreviews[t.styleIcon - 200], t.x + (t.w - 48) / 2, t.y + 6, 2);
-            } else if (t.styleIcon >= 100) {
-                paint(g, crystalPreviews[t.styleIcon - 100], t.x + (t.w - 32) / 2, t.y + 2, 2);
-            } else if (t.styleIcon >= 0) {
-                int size = t.h >= 60 ? 2 : 1;
-                paint(g, previews[t.styleIcon], t.x + (t.w - 24 * size) / 2, t.y + 6, size);
-            } else if (t.styleIcon == -2) {
-                int size = t.h >= 60 ? 3 : 2;
-                paint(g, totemPreview, t.x + (t.w - 16 * size) / 2, t.y + 6, size);
-            } else if (t.styleIcon == -4) {
-                DropGuard.drawLock(g, t.x + t.w / 2 - 10, t.y + 10, 4);
-            } else if (t.swatch != 0) {
-                int size = Math.min(32, t.h - 22);
-                Theme.box(g, t.x + (t.w - size) / 2, t.y + 6, size, size, t.swatch);
-                int number = colorNumber(t.swatch);
-                if (number > 0 && page == 2) {
-                    Theme.box(g, t.x + t.w - 17, t.y + 3, 14, 13, 0xFFFFD35C);
-                    g.drawCenteredString(font, String.valueOf(number), t.x + t.w - 10, t.y + 6, 0xFF000000);
+        int l = left();
+        int t = top();
+        Theme.window(g, l, t, winW(), winH());
+        g.drawCenteredString(font, "§lCartigo Styles", l + winW() / 2, t + 9, 0xFFFFFFFF);
+        g.fill(l + 101, t + 30, l + 102, t + winH() - 6, 0x668FD4FF);
+        for (int i = 0; i < TABS.length; i++) {
+            int y = t + 33 + i * 22;
+            boolean hover = mouseX >= l + 6 && mouseX < l + 98 && mouseY >= y && mouseY < y + 20;
+            Theme.card(g, l + 6, y, 92, 20, hover, i == tab);
+            g.drawString(font, TABS[i], l + 14, y + 6, 0xFFFFFFFF);
+        }
+        int x = l + 104;
+        int w = winW() - 122;
+        for (int i = 0; i < visibleRows() && scroll + i < entries.size(); i++) {
+            Entry e = entries.get(scroll + i);
+            int y = t + 33 + i * ROW;
+            if (e.header) {
+                g.drawString(font, "§b" + e.label, x + 4, y + 9, 0xFFFFFFFF);
+                continue;
+            }
+            g.fill(x, y + 1, x + w, y + ROW - 1, 0x66103060);
+            g.fill(x, y + ROW - 1, x + w, y + ROW, 0x338FD4FF);
+            int textX = x + 6;
+            int[][] px = e.preview == null ? null : e.preview.get();
+            if (px != null) {
+                paint(g, px, x + 5, y + 4, 1);
+                textX = x + 27;
+            }
+            g.drawString(font, e.label, textX, y + 8, 0xFFFFFFFF);
+            if (e.step != null) {
+                g.drawCenteredString(font, "§e" + e.value.get(), x + w - 72, y + 8, 0xFFFFFFFF);
+            }
+            if (e.swatches) {
+                for (int c = 0; c < COLORS.length; c++) {
+                    int sx = x + w - 4 - (COLORS.length - c) * 22;
+                    Theme.box(g, sx, y + 3, 18, 18, RGB[c]);
+                    int number = colorNumber(RGB[c]);
+                    if (number > 0) {
+                        Theme.outline(g, sx - 1, y + 2, 20, 20, 0xFFFFFFFF);
+                        g.drawCenteredString(font, String.valueOf(number), sx + 9, y + 8, 0xFF000000);
+                    }
                 }
             }
-            int textY = t.styleIcon != -1 || t.swatch != 0 ? t.y + t.h - 13 : t.y + (t.h - 8) / 2;
-            if (smallCard) {
-                g.drawCenteredString(font, t.label, t.x + 22 + (t.w - 22) / 2, t.y + 11, 0xFFFFFFFF);
-            } else {
-                g.drawCenteredString(font, t.label, t.x + t.w / 2, textY, 0xFFFFFFFF);
-            }
         }
-        if (page == 6) {
-            Art.scene(g, cx - 154, cy - 72, 150, 63, 3, 100, 100, 100);
-            Art.scene(g, cx + 4, cy - 72, 150, 63, 3, saturation, contrast, brightness);
-            g.drawString(font, "§lVorher", cx - 150, cy - 68, 0xFFFFFFFF);
-            g.drawString(font, "§lNachher", cx + 8, cy - 68, 0xFFFFFFFF);
+        for (Tile tile : tiles) {
+            boolean hover = mouseX >= tile.x && mouseX < tile.x + tile.w && mouseY >= tile.y && mouseY < tile.y + tile.h;
+            Theme.card(g, tile.x, tile.y, tile.w, tile.h, hover, false);
+            g.drawCenteredString(font, tile.label, tile.x + tile.w / 2, tile.y + (tile.h - 8) / 2, 0xFFFFFFFF);
         }
-        if (page == 5) {
-            Art.scene(g, cx - 154, cy - 6, 308, 87, 3, 100, 100, 100);
-            // Schwert liegt auf dem Boden, wippt und waechst weich zur gewaehlten Stufe
-            shownScale += (itemScale() - shownScale) * 0.12F;
-            int ground = cy + 72;
-            float bob = (float) Math.sin(System.currentTimeMillis() / 300.0) * 3.0F;
-            int shadow = (int) (7 * shownScale);
-            Theme.box(g, cx - shadow, ground - 3, shadow * 2, 4, 0x88000000);
-            g.pose().pushMatrix();
-            g.pose().translate(cx, ground - 6 + bob);
-            g.pose().scale(shownScale, shownScale);
-            g.renderItem(sample, -8, -16);
-            g.pose().popMatrix();
-        }
-        g.drawCenteredString(font, status, cx, top + 216, 0xFF55FF55);
+        g.drawCenteredString(font, status, l + 104 + (winW() - 104) / 2 + 6, t + winH() - 20, 0xFF7CFF7C);
     }
 
     private static int colorNumber(int rgb) {
@@ -396,6 +540,27 @@ public class StyleScreen extends Screen {
                         StandardCharsets.UTF_8);
                 }
             }
+        }
+    }
+
+    // Totem und Crystal aus einem oeffentlichen Paket ueberschreiben die Cartigo-Versionen
+    private void writePublic(Path root) throws IOException {
+        Path textures = root.resolve("assets/minecraft/textures");
+        int totem = Extra.get("totemPack", 3);
+        if (totem > 0) copyPublic(textures, totem, "item/totem_of_undying.png");
+        int pack = Extra.get("crystalPack", 3);
+        if (pack > 0) {
+            copyPublic(textures, pack, "item/end_crystal.png");
+            copyPublic(textures, pack, "entity/end_crystal/end_crystal.png");
+        }
+    }
+
+    private static void copyPublic(Path textures, int pack, String name) throws IOException {
+        try (InputStream in = StyleScreen.class.getResourceAsStream("/public/" + PACK_DIR[pack] + "/" + name)) {
+            if (in == null) return;
+            Path out = textures.resolve(name);
+            Files.createDirectories(out.getParent());
+            Files.copy(in, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         }
     }
 
@@ -463,6 +628,7 @@ public class StyleScreen extends Screen {
             minecraft.gameRenderer.clearPostEffect();
             PvpSettings.writeFire(root);
             ItemLooks.write(root);
+            writePublic(root);
             save();
 
             PackRepository repo = minecraft.getResourcePackRepository();
@@ -577,29 +743,6 @@ public class StyleScreen extends Screen {
                     for (int y = 0; y < 24; y++) {
                         for (int x = 0; x < 24; x++) {
                             previews[i][y][x] = colorAt(pattern, x * pattern.getWidth() / 24, y * pattern.getHeight() / 24, i);
-                        }
-                    }
-                }
-            }
-            totemPreview = totemPixels();
-            for (int i = 1; i < SKIES.length; i++) {
-                try (NativeImage img = read("/skies/" + SKIES[i] + ".png")) {
-                    // unteres linkes Feld = eine Seitenansicht
-                    int face = img.getWidth() / 3;
-                    skyPreviews[i] = new int[16][24];
-                    for (int y = 0; y < 16; y++) {
-                        for (int x = 0; x < 24; x++) {
-                            skyPreviews[i][y][x] = img.getPixel(x * face / 24, face + y * face / 16);
-                        }
-                    }
-                }
-            }
-            for (int i = 1; i < CRYSTALS.length; i++) {
-                try (NativeImage img = read("/crystals/" + CRYSTALS[i] + "_item.png")) {
-                    crystalPreviews[i] = new int[16][16];
-                    for (int y = 0; y < 16; y++) {
-                        for (int x = 0; x < 16; x++) {
-                            crystalPreviews[i][y][x] = img.getPixel(x, y);
                         }
                     }
                 }

@@ -30,21 +30,10 @@ public final class Cosmetics {
     private static final int[] RGB = {0x3C8CFF, 0x9B4DE0, 0xE03838, 0x3FD14A, 0xF060B0, 0xFFC928, 0xF4F4F4};
     private static final int[] COUNT = {HEAD.length, BACK.length, PET.length, AURA.length, COLORS.length};
 
-    // Fluegel von hinten gesehen (rechte Haelfte)
-    private static final String[] WING = {
-        "......XXX.",
-        "...XXXXXXX",
-        ".XXXXXXXXX",
-        "XXXXXXXXX.",
-        "XXXXXXX...",
-        "XXXXXX....",
-        "XXXX......",
-        "XX........",
-    };
-
     private record Pet(Mob mob, int type) {}
 
     private static final Map<UUID, Pet> PETS = new HashMap<>();
+    private static final Map<UUID, Models> MODELS = new HashMap<>();
     private static ClientLevel world;
     private static int nextId = -2_000_000;
     private static int ticks;
@@ -70,10 +59,12 @@ public final class Cosmetics {
         if (mc.level != world) {
             world = mc.level;
             PETS.clear();
+            MODELS.clear();
         }
         if (mc.level == null || mc.player == null || mc.isPaused()) return;
         ticks++;
         Map<UUID, Pet> old = new HashMap<>(PETS);
+        Map<UUID, Models> oldModels = new HashMap<>(MODELS);
         int shown = 0;
         for (Player p : mc.level.players()) {
             // Unsichtbare und Zuschauer bekommen nichts, damit nichts sie verraet
@@ -82,6 +73,12 @@ public final class Cosmetics {
             if (look == null || shown++ >= 10) continue;
             boolean selfFirstPerson = p == mc.player && mc.options.getCameraType().isFirstPerson();
             if (!selfFirstPerson) draw(mc, p, look);
+            boolean flat = p.isFallFlying() || p.isSwimming() || p.isSleeping();
+            if ((look[0] > 0 || look[1] > 0) && !selfFirstPerson && !flat) {
+                MODELS.computeIfAbsent(p.getUUID(), k -> new Models())
+                    .update(mc.level, p, look[0], look[1], look[4], ticks);
+                oldModels.remove(p.getUUID());
+            }
             if (look[2] > 0 && !selfFirstPerson) {
                 pet(mc.level, p, look[2]);
                 old.remove(p.getUUID());
@@ -91,6 +88,10 @@ public final class Cosmetics {
             Map.Entry<UUID, Pet> e = it.next();
             remove(mc.level, e.getValue());
             PETS.remove(e.getKey());
+        }
+        for (Map.Entry<UUID, Models> e : oldModels.entrySet()) {
+            e.getValue().clear(mc.level);
+            MODELS.remove(e.getKey());
         }
     }
 
@@ -172,73 +173,13 @@ public final class Cosmetics {
         return new DustParticleOptions(rgb, size);
     }
 
-    private static void ring(Minecraft mc, double x, double y, double z, double r, int points, int rgb, float size) {
-        for (int i = 0; i < points; i++) {
-            double w = i * Math.PI * 2 / points;
-            dot(mc, dust(rgb, size), x + Math.cos(w) * r, y, z + Math.sin(w) * r, 3);
-        }
-    }
-
     private static void draw(Minecraft mc, Player p, int[] look) {
         Vec3 pos = p.position();
         double x = pos.x;
         double y = pos.y;
         double z = pos.z;
-        double head = y + (p.isCrouching() ? 1.55 : 1.85);
-        double rad = Math.toRadians(p.yBodyRot);
-        double fx = -Math.sin(rad); // nach vorne
-        double fz = Math.cos(rad);
-        double rx = Math.cos(rad);  // zur Seite
-        double rz = Math.sin(rad);
         int color = RGB[look[4]];
         if (p.isFallFlying() || p.isSwimming() || p.isSleeping()) return;
-
-        switch (look[0]) {
-            case 1 -> ring(mc, x, head + 0.3, z, 0.3, 18, 0xFFE35A, 0.55F);
-            case 2 -> { // Weihnachtsmuetze
-                ring(mc, x, head, z, 0.3, 16, 0xFFFFFF, 0.8F);
-                ring(mc, x, head + 0.14, z, 0.23, 12, 0xD7202C, 0.9F);
-                ring(mc, x - fx * 0.05, head + 0.28, z - fz * 0.05, 0.15, 8, 0xD7202C, 0.9F);
-                ring(mc, x - fx * 0.12, head + 0.4, z - fz * 0.12, 0.07, 5, 0xD7202C, 0.9F);
-                dot(mc, dust(0xFFFFFF, 1.1F), x - fx * 0.22, head + 0.46, z - fz * 0.22, 3);
-            }
-            case 3 -> { // Krone
-                ring(mc, x, head + 0.04, z, 0.29, 18, 0xFFC928, 0.7F);
-                for (int i = 0; i < 6; i++) {
-                    double w = i * Math.PI / 3;
-                    for (int k = 1; k <= 2; k++) {
-                        dot(mc, dust(k == 2 ? color : 0xFFC928, 0.6F), x + Math.cos(w) * 0.29, head + 0.04 + k * 0.09,
-                            z + Math.sin(w) * 0.29, 3);
-                    }
-                }
-            }
-            case 4 -> { // Hoerner
-                for (int s = -1; s <= 1; s += 2) {
-                    for (int k = 0; k < 4; k++) {
-                        double out = 0.2 + k * 0.035 + (k == 3 ? -0.02 : 0);
-                        dot(mc, dust(0xC01818, 0.9F - k * 0.13F), x + rx * s * out, head + k * 0.08, z + rz * s * out, 3);
-                    }
-                }
-            }
-            default -> { }
-        }
-
-        if (look[1] > 0 && ticks % 2 == 0) {
-            int rgb = look[1] == 1 ? 0xFFFFFF : look[1] == 2 ? 0x8A0F14 : look[1] == 3 ? 0x9FE4FF : color;
-            double flap = 0.25 + Math.sin(ticks * 0.18) * 0.12;
-            double base = y + (p.isCrouching() ? 0.85 : 1.05);
-            for (int row = 0; row < WING.length; row++) {
-                for (int col = 0; col < WING[row].length(); col++) {
-                    if (WING[row].charAt(col) != 'X') continue;
-                    for (int s = -1; s <= 1; s += 2) {
-                        double out = 0.08 + col * 0.095;
-                        double back = 0.22 + out * flap;
-                        dot(mc, dust(rgb, 0.55F), x + rx * s * out - fx * back, base + (3 - row) * 0.11 + col * 0.02,
-                            z + rz * s * out - fz * back, 3);
-                    }
-                }
-            }
-        }
 
         switch (look[3]) {
             case 1 -> {

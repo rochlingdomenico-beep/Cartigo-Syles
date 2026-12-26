@@ -12,7 +12,9 @@
     "NameTagMixin",
     "ScreenEffectMixin",
     "ItemInHandMixin",
-    "ParticleMixin"
+    "ParticleMixin",
+    "DisplayAccessor",
+    "BlockDisplayAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
